@@ -1,13 +1,9 @@
 package agh.po.symulator;
 
-import agh.po.symulator.Pozycja;
-import agh.po.symulator.Silnik;
-import agh.po.symulator.SkrzyniaBiegow;
-import agh.po.symulator.Sprzeglo;
-
 import java.util.Objects;
 
-public class Samochod {
+public class Samochod
+{
     private  Silnik silnik;
     private  SkrzyniaBiegow skrzynia;
     private  Sprzeglo sprzeglo;
@@ -27,34 +23,42 @@ public class Samochod {
         this.pozycja = Objects.requireNonNull(pozycja, "pozycja");
     }
 
-    public void wlacz() {
+    public void wlacz()
+    {
+
         silnik.uruchom();
     }
 
-    public void wylacz() {
+    public void wylacz()
+    {
         silnik.zatrzymaj();
         skrzynia.ustawLuz();
     }
 
-    public Silnik getSilnik() {
+    public Silnik getSilnik()
+    {
         return silnik;
     }
 
-    public SkrzyniaBiegow getSkrzynia() {
+    public SkrzyniaBiegow getSkrzynia()
+    {
         return skrzynia;
     }
 
-    public Sprzeglo getSprzeglo() {
+    public Sprzeglo getSprzeglo()
+    {
         return sprzeglo;
     }
 
-    public Pozycja getPozycja() {
+    public Pozycja getPozycja()
+    {
         return pozycja;
     }
 
     @Override
-    public String toString() {
-        return "Samochód: silnik=" + (silnik.czyUruchomiony() ? "włączony" : "wyłączony")
+    public String toString()
+    {
+        return "Status: silnik=" + (silnik.czyUruchomiony() ? "włączony" : "wyłączony")
                 + ", obroty=" + silnik.getObroty()
                 + ", bieg=" + skrzynia.getAktualnyBieg()
                 + ", sprzęgło=" + (sprzeglo.getStanSprzegla() ? "wciśnięte" : "zwolnione")

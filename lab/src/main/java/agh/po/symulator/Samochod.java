@@ -21,18 +21,30 @@ public class Samochod
         this.skrzynia = Objects.requireNonNull(skrzynia, "skrzynia");
         this.sprzeglo = Objects.requireNonNull(sprzeglo, "sprzęgło");
         this.pozycja = Objects.requireNonNull(pozycja, "pozycja");
+        this.skrzynia.ustawSprzeglo(this.sprzeglo);
     }
 
     public void wlacz()
     {
 
-        silnik.uruchom();
+        silnik.wlacz();
     }
 
-    public void wylacz()
-    {
-        silnik.zatrzymaj();
-        skrzynia.ustawLuz();
+    public void wylacz() throws Exception {
+        silnik.wylacz();
+        boolean byloWcisniete = sprzeglo.getStanSprzegla();
+        sprzeglo.wcisnij();
+        try
+        {
+            skrzynia.ustawLuz();
+        }
+        finally
+        {
+            if (!byloWcisniete)
+            {
+                sprzeglo.zwolnij();
+            }
+        }
     }
 
     public Silnik getSilnik()

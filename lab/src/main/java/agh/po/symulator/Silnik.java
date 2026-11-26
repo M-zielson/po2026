@@ -22,14 +22,59 @@ public class Silnik extends Komponent
 
     public void uruchom()
     {
-
-        obroty = Math.min(800, maxObroty);
+        wlacz();
     }
 
     public void zatrzymaj()
     {
+        wylacz();
+    }
 
+    public void wlacz()
+    {
+        if (!czyUruchomiony())
+        {
+            obroty = Math.min(800, maxObroty);
+        }
+    }
+
+    public void wylacz()
+    {
         obroty = 0;
+    }
+
+    public void zwiekszObroty()
+    {
+        zwiekszObroty(100);
+    }
+
+    public void zwiekszObroty(int zmiana)
+    {
+        sprawdzZmiane(zmiana);
+        if (czyUruchomiony())
+        {
+            obroty += Math.min(zmiana, maxObroty - obroty);
+        }
+    }
+
+    public void zmniejszObroty()
+    {
+        zmniejszObroty(100);
+    }
+
+    /** Spadek do zera oznacza zatrzymanie silnika. */
+    public void zmniejszObroty(int zmiana)
+    {
+        sprawdzZmiane(zmiana);
+        obroty = Math.max(0, obroty - zmiana);
+    }
+
+    private void sprawdzZmiane(int zmiana)
+    {
+        if (zmiana < 0)
+        {
+            throw new IllegalArgumentException("Zmiana obrotów musi być nieujemna.");
+        }
     }
 
     public int getMaxObroty()

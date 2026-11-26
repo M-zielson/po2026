@@ -1,8 +1,7 @@
 package agh.po.symulator;
 
 public class Main {
-    public static void main(String[] args)
-    {
+    public static void main(String[] args) throws Exception {
 
         Silnik silnik = new Silnik("Audi", "1.8", 7000);
         SkrzyniaBiegow skrzynia = new SkrzyniaBiegow("Audi", "Manualna", 6);
@@ -35,8 +34,12 @@ public class Main {
         System.out.println("Redukcja na pierwszy bieg:");
         System.out.println(samochod);
 
-        pozycja.aktualizujPozycje(10.0, 5.0);
-        System.out.println("Po aktualizacji pozycji:");
+        double czasJazdy = 2.0; // sekundy
+        double predkosc = 5.0; // jednostki pozycji na sekundę
+        Pozycja cel = new Pozycja(30.0, 40.0);
+        pozycja.przeniesc(czasJazdy, predkosc, cel);
+        System.out.println("Po " + czasJazdy + " s jazdy z prędkością " + predkosc
+                + " w kierunku " + cel.getPozycja() + ":");
         System.out.println(samochod);
 
         samochod.wylacz();

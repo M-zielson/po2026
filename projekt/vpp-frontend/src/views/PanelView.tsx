@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ApiError, simulate } from '../api'
-import { batteryWasActive, toChartSeries } from '../chartData'
+import { useEffect, useMemo, useState } from 'react'
+import { batteryWasActive, type ChartSeries } from '../chartData'
 import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
 import { KpiCards } from '../components/KpiCards'
-import type { EstateConfig, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
-
-/** Dzień pokazywany po otwarciu panelu – zapisany w repo, więc działa także bez internetu. */
-const DEFAULT_DATE = '2025-06-21'
+import type { SimulationSession } from '../simulationSession'
+import type { EstateConfig, StrategyType, WeatherSource } from '../types'
 
 /** Jasny / ciemny motyw strony – wykresy dobierają do niego kolory. */
 function usePrefersDark(): boolean {
@@ -23,33 +20,14 @@ function usePrefersDark(): boolean {
 }
 
 /** Panel operatora: wybór dnia, pogody i strategii, karty KPI i trzy wykresy doby. */
-export function PanelView({ estate }: { estate: EstateConfig }) {
-  const [date, setDate] = useState(DEFAULT_DATE)
-  const [weather, setWeather] = useState<WeatherSource>('openmeteo')
-  const [strategy, setStrategy] = useState<StrategyType>('RULE_BASED')
-  const [response, setResponse] = useState<SimulationResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+export function PanelView({ estate, session, series }: {
+  estate: EstateConfig
+  session: SimulationSession
+  series: ChartSeries | null
+}) {
+  const { request, setRequest, response, loading, error, run } = session
+  const { date, weather, strategy } = request
   const colors = usePrefersDark() ? DARK : LIGHT
-
-  const run = useCallback(async (request: SimulationRequest) => {
-    setLoading(true)
-    setError(null)
-    try {
-      setResponse(await simulate(request))
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  // Po otwarciu panelu od razu policz dzień domyślny, żeby nie był pusty.
-  useEffect(() => {
-    void run({ date: DEFAULT_DATE, weather: 'openmeteo', strategy: 'RULE_BASED' })
-  }, [run])
-
-  const series = useMemo(() => (response ? toChartSeries(response.result) : null), [response])
   const charts = useMemo(
     () =>
       series && {
@@ -68,22 +46,22 @@ export function PanelView({ estate }: { estate: EstateConfig }) {
         className="controls"
         onSubmit={(e) => {
           e.preventDefault()
-          void run({ date, weather, strategy })
+          void run(request)
         }}
       >
         <label>
-          Dzień <input type="date" value={date} required onChange={(e) => setDate(e.target.value)} />
+          Dzień <input type="date" value={date} required onChange={e => setRequest({ ...request, date: e.target.value })} />
         </label>
         <label>
           Pogoda{' '}
-          <select value={weather} onChange={(e) => setWeather(e.target.value as WeatherSource)}>
+          <select value={weather} onChange={e => setRequest({ ...request, weather: e.target.value as WeatherSource })}>
             <option value="openmeteo">prawdziwa (Open-Meteo)</option>
             <option value="synthetic">syntetyczna</option>
           </select>
         </label>
         <label>
           Strategia{' '}
-          <select value={strategy} onChange={(e) => setStrategy(e.target.value as StrategyType)}>
+          <select value={strategy} onChange={e => setRequest({ ...request, strategy: e.target.value as StrategyType })}>
             <option value="RULE_BASED">regułowa</option>
             <option value="PRICE_BASED" disabled>
               cenowa (od M3)

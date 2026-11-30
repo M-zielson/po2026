@@ -133,5 +133,9 @@ Magazyn przyjął 211,15 kWh i oddał 284,90 kWh. Zaczynał dobę częściowo na
 W każdym kroku porównuje bilans mocy i identyfikatory przepływów z listą obiektów używaną przez makietę.
 Sześć sum energii dobowej przelicza z mocy i długości kroku. Dodatkowe przypadki z pogodą syntetyczną obejmują 92 i 100 kwadransów przy zmianie czasu.
 
-Do domknięcia M2.6 pozostaje współdzielenie wyniku i wybranego kroku między widokami.
-Obecnie wynik należy do komponentu panelu. Po powrocie z makiety panel ponownie oblicza domyślną dobę.
+### Odbiór wspólnego wyniku M2.6
+
+W panelu wybierz pogodę syntetyczną i datę 25 października 2026 r., uruchom symulację, a potem wybierz drugi kwadrans oznaczony `02:15 (2)` oraz magazyn energii.
+Po przejściu na makietę i z powrotem oba widoki pokazują ten sam obiekt, czas i wartości mocy.
+Powrót do panelu zachowuje formularz. Udane przeliczenie kolejnej doby ustawia czas na pierwszy kwadrans.
+Po błędzie nadal można obejrzeć ostatni poprawny wynik. Bezpośrednie otwarcie makiety pokazuje zasoby osiedla jeszcze przed pierwszą symulacją.

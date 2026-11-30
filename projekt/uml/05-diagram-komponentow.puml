@@ -10,6 +10,9 @@ node "Przeglądarka" {
         component "EstateView\n(#/osiedle; wybór i parametry)" as Scene
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
         component "Three.js\nWebGLRenderer, OrbitControls" as Three
+        component "SimulationViews\nwspólny wynik, kwadrans i assetId" as Session
+        Session --> Panel : formularz, wynik i serie
+        Session --> Scene : wybrany krok i assetId
         Scene --> Models : estate, selectedId
         Models --> Three : bryły, kamera i raycasting
     }
@@ -39,8 +42,8 @@ cloud "Open-Meteo\n(Forecast / Historical API)" as OpenMeteo
 Operator --> Panel
 Operator --> Scene
 Operator --> Cli : wiersz poleceń
-Panel --> Http : GET /api/estate\nPOST /api/simulate (JSON)
-Scene --> Http : GET /api/estate
+Front --> Http : GET /api/estate
+Session --> Http : POST /api/simulate (JSON)
 Front ..> Http : GET / (strona)
 Http - Web
 Web --> Static : serwuje stronę

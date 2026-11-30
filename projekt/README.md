@@ -515,6 +515,9 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   od razu liczy dzień 2025-06-21 (zapisany w repo, więc działa bez internetu).
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
+- Wybierz kwadrans i obiekt, aby odczytać jego produkcję i pobór. Panel i makieta zachowują
+  ten sam wynik, czas i obiekt przy przełączaniu zakładek. Po przeliczeniu doby czas wraca
+  do pierwszego kwadransa. Odświeżenie strony rozpoczyna nową sesję.
 - **Wykresy (Apache ECharts)**, oś czasu w czasie lokalnym osiedla (także 92 i 100 kroków w dni
   zmiany czasu), dokładne wartości w dymku po najechaniu myszą:
   1. *Moc osiedla* – produkcja, zużycie, import i eksport [kW],

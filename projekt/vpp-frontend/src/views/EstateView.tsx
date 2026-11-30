@@ -1,12 +1,16 @@
-import { useState } from 'react'
-import type { EstateConfig } from '../types'
+import type { EstateConfig, StepResult } from '../types'
+import { AssetReading } from '../components/AssetReading'
 import { EstateScene } from '../scene/EstateScene'
 import { assetLabels } from '../scene/layout'
 import './estate.css'
 
 /** Makieta i parametry korzystają z tej samej konfiguracji pobranej przez App. */
-export function EstateView({ estate }: { estate: EstateConfig }) {
-  const [selectedId, setSelectedId] = useState<string | null>(estate.assets[0]?.id ?? null)
+export function EstateView({ estate, selectedId, onSelect, step }: {
+  estate: EstateConfig
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  step?: StepResult
+}) {
   const selected = estate.assets.find(asset => asset.id === selectedId)
 
   return (
@@ -19,14 +23,9 @@ export function EstateView({ estate }: { estate: EstateConfig }) {
         <span className="estate-count">{estate.assets.length} obiektów</span>
       </div>
       <div className="estate-workspace">
-        <EstateScene estate={estate} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+        <EstateScene estate={estate} selectedId={selectedId} onSelect={onSelect} />
         <aside className="estate-inspector" aria-label="Informacje o obiekcie">
-          <label htmlFor="estate-asset">Wybierz obiekt</label>
-          <select id="estate-asset" value={selected?.id ?? ''}
-            onChange={event => setSelectedId(event.target.value || null)}>
-            <option value="">Wszystkie obiekty</option>
-            {estate.assets.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
-          </select>
+          <AssetReading assets={estate.assets} id={selectedId} onSelect={onSelect} step={step} />
           <div className="asset-details" aria-live="polite">
             {selected ? <>
               <p className="asset-kind">{assetLabels[selected.type]}</p>
@@ -50,7 +49,7 @@ export function EstateView({ estate }: { estate: EstateConfig }) {
           <table>
             <thead><tr><th>Obiekt</th><th>Rodzaj</th><th>x / z [m]</th></tr></thead>
             <tbody>{estate.assets.map(asset => <tr key={asset.id}>
-              <td><button onClick={() => setSelectedId(asset.id)}>{asset.name}</button></td>
+              <td><button onClick={() => onSelect(asset.id)}>{asset.name}</button></td>
               <td>{assetLabels[asset.type]}</td><td>{asset.position.x} / {asset.position.z}</td>
             </tr>)}</tbody>
           </table>

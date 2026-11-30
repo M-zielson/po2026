@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ApiError, getEstate } from './api'
 import { hashFor, VIEWS, viewFromHash, type View } from './navigation'
 import type { EstateConfig } from './types'
 import { EstateView } from './views/EstateView'
 import { PanelView } from './views/PanelView'
+import { AssetReading } from './components/AssetReading'
+import { toChartSeries } from './chartData'
+import { useSimulationSession } from './simulationSession'
 
 /** Aktualny widok z adresu (#/panel, #/osiedle); zmienia się razem z adresem. */
 function useHashView(): View {
@@ -28,6 +31,28 @@ function useEstate(): { estate: EstateConfig | null; error: string | null } {
   return { estate, error }
 }
 
+function SimulationViews({ estate, view }: { estate: EstateConfig; view: View }) {
+  const session = useSimulationSession(view === 'panel')
+  const [assetId, selectAsset] = useState<string | null>(estate.assets[0]?.id ?? null)
+  const { response, index } = session
+  const series = useMemo(() => response && toChartSeries(response.result), [response])
+  const step = response?.result.steps[index]
+  return <>
+    {response && step && series && <div className="controls">
+      <label>Kwadrans symulacji · {response.result.timeline.date}{' '}
+        <select value={index} onChange={event => session.selectStep(Number(event.target.value))}>
+          {series.labels.map((label, i) => <option key={i} value={i}>{label}</option>)}
+        </select>
+      </label>
+      {view === 'panel' && <div>
+        <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
+      </div>}
+    </div>}
+    {view === 'panel' ? <PanelView estate={estate} session={session} series={series} />
+      : <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset} step={step} />}
+  </>
+}
+
 export function App() {
   const view = useHashView()
   const { estate, error } = useEstate()
@@ -48,8 +73,7 @@ export function App() {
       <main>
         {error && <p className="error">Nie udało się wczytać osiedla: {error}</p>}
         {!error && !estate && <p>Wczytywanie osiedla…</p>}
-        {estate && view === 'panel' && <PanelView estate={estate} />}
-        {estate && view === 'osiedle' && <EstateView estate={estate} />}
+        {estate && <SimulationViews estate={estate} view={view} />}
       </main>
     </div>
   )

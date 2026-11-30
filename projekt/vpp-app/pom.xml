@@ -28,6 +28,13 @@
             <artifactId>vpp-data</artifactId>
         </dependency>
 
+        <!-- Serwer HTTP: REST API (później także serwowanie frontendu i SSE) -->
+        <dependency>
+            <groupId>io.javalin</groupId>
+            <artifactId>javalin</artifactId>
+            <version>${javalin.version}</version>
+        </dependency>
+
         <!-- Implementacja logowania dla SLF4J; tylko aplikacja ją wybiera, biblioteki znają samo API -->
         <dependency>
             <groupId>ch.qos.logback</groupId>

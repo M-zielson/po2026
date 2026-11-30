@@ -26,6 +26,8 @@ class CliOptionsTest {
         assertThat(options.outputFile()).isEqualTo(Path.of("wynik-2026-11-13.csv"));
         assertThat(options.weather()).isEqualTo(WeatherSource.OPENMETEO);
         assertThat(options.cacheDir()).isEqualTo(Path.of("data", "weather-cache"));
+        assertThat(options.serve()).isFalse();
+        assertThat(options.port()).isEqualTo(7070);
     }
 
     @Test
@@ -87,5 +89,32 @@ class CliOptionsTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("meteo")
                 .hasMessageContaining("openmeteo, synthetic");
+    }
+
+    @Test
+    void trybSerweraZPortem() {
+        CliOptions options = parse("--serve", "--port", "8080");
+
+        assertThat(options.serve()).isTrue();
+        assertThat(options.port()).isEqualTo(8080);
+    }
+
+    @Test
+    void flagaSerweraMiedzyInnymiOpcjami() {
+        CliOptions options = parse("--weather", "synthetic", "--serve", "--seed", "7");
+
+        assertThat(options.serve()).isTrue();
+        assertThat(options.weather()).isEqualTo(WeatherSource.SYNTHETIC);
+        assertThat(options.seed()).isEqualTo(7);
+    }
+
+    @Test
+    void zlyPortToBlad() {
+        assertThatThrownBy(() -> parse("--port", "abc"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("abc");
+        assertThatThrownBy(() -> parse("--port", "70000"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("1–65535");
     }
 }

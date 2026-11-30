@@ -73,12 +73,14 @@ class EngineDaySimulatorTest {
     }
 
     @Test
-    void wNocyNieMaProdukcjiICaleZuzycieToImport() {
+    void wNocyBilansUwzgledniaWiatrIBaterie() {
         StepResult midnight = simulate(FRIDAY, List.of()).steps().getFirst();
 
-        assertThat(midnight.productionKw()).isZero();
+        assertThat(midnight.productionKw()).isGreaterThanOrEqualTo(0);
         assertThat(midnight.consumptionKw()).isPositive();
-        assertThat(midnight.importKw()).isEqualTo(midnight.consumptionKw());
+        assertThat(midnight.gridKw()).isCloseTo(midnight.consumptionKw() + midnight.batteryKw()
+                - midnight.productionKw(), within(1e-9));
+        assertThat(midnight.batterySocKwh()).isBetween(0.0, 200.0);
     }
 
     @Test

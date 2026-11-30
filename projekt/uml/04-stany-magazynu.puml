@@ -1,0 +1,20 @@
+@startuml
+title Battery — energia w przedziale roboczym
+state "Dolna granica" as Low
+state "W zakresie" as Mid
+state "Górna granica" as High
+state Start <<choice>>
+[*] --> Start
+Start --> Low : initial = min
+Start --> Mid : min < initial < max
+Start --> High : initial = max
+Low --> Low : żądanie <= 0
+High --> High : żądanie >= 0
+Low --> Mid : ładowanie częściowe
+Low --> High : ładowanie do max
+High --> Mid : rozładowanie częściowe
+High --> Low : rozładowanie do min
+Mid --> Low : osiągnięcie min
+Mid --> High : osiągnięcie max
+Mid --> Mid : min < SoC po kroku < max
+@enduml

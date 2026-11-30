@@ -1,0 +1,32 @@
+@startuml
+title Statyczna makieta M2.7
+autonumber
+actor Operator
+participant "App / api.ts" as App
+participant WebServer as API
+participant EstateView as View
+participant EstateScene as Component
+participant "renderer.ts / Three.js" as Scene
+participant "models.ts / layout.ts" as Models
+App -> API : GET /api/estate
+API --> App : EstateConfig
+App -> View : estate
+View -> Component : estate, selectedId, onSelect
+Component -> Scene : createEstateScene(host, estate, onSelect)
+Scene -> Models : estateBounds(assets), assetModel(asset)
+Models --> Scene : bryły z assetId i pozycją (x, 0, z)
+Scene -> Scene : kamera, OrbitControls, światło, render
+Operator -> Scene : obrót / przybliżenie
+Scene -> Scene : aktualizacja kamery i render
+Operator -> Scene : kliknięcie bryły
+Scene -> Scene : Raycaster, odczyt assetId
+Scene -> View : onSelect(assetId)
+View -> View : parametry wybranego obiektu
+View -> Component : selectedId
+Component -> Scene : select(selectedId)
+Scene -> Scene : ramka zaznaczenia i render
+Operator -> App : zmiana zakładki
+Component -> Scene : dispose()
+Scene -> Models : disposeObjects(scene)
+Scene -> Scene : zwolnienie kontrolera, cieni i renderera
+@enduml

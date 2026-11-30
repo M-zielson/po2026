@@ -6,13 +6,13 @@ Po M1 konsola potrafi policzyć dobę osiedla. W M2 nadwyżka produkcji może na
 
 | Etap | Odpowiedzialność | Zależność i stan na 30.11.2026 |
 |---|---|---|
-| 2.1 · Magazyn | A · silnik | Bieżący PR. Model pojedynczej baterii dostępny przez `Storage`. |
-| 2.2 · Turbina | A · silnik | Osobny PR po odbiorze baterii. Wykorzystuje `AbstractGenerator` z M1. |
-| 2.3 · Sterowanie | A · silnik | Łączy 2.1 i 2.2 z builderem, bilansem oraz zdarzeniami doby. |
+| 2.1 · Magazyn | A · silnik | Scalone w #20. Model pojedynczej baterii dostępny przez `Storage`. |
+| 2.2 · Turbina | A · silnik | Scalone w #22. Krzywa mocy i progi turbiny. |
+| 2.3 · Sterowanie | A · silnik | Scalone w #23. Bateria i turbina pracują w bilansie osiedla. |
 | 2.4 · Pogoda | B · dane | Open-Meteo, cache i wybór pogody w CLI są już na `main`. Przy odbiorze sprawdzić scenariusz offline i zmianę czasu. |
 | 2.5 · API i KPI | B · aplikacja | `MetricsCalculator` jest na `main`. Endpointy i WebServer są już na `main`. Odbiór pełnego M2 obejmie symulację z baterią i turbiną. |
-| 2.6 · Panel | B · frontend | Korzysta z API 2.5. |
-| 2.7 · Makieta | A · scena | Korzysta z klienta i routingu 2.6 oraz konfiguracji osiedla z API. |
+| 2.6 · Panel | B · frontend | Szkielet, klient API i routing scalone w #21. Karty KPI i wykresy ECharts dodano w #24, a dokumentację panelu z magazynem i turbiną w #25. |
+| 2.7 · Makieta | A · scena | Bieżący PR. Statyczna scena korzysta z klienta i routingu #21 oraz konfiguracji osiedla z API. |
 
 ## Jak rozliczamy energię w M2.1
 

@@ -445,7 +445,7 @@ Moduł `vpp-frontend`: **Vite + React + TypeScript**, dwa widoki z nawigacją pr
 | Adres | Widok |
 |---|---|
 | `/#/panel` | panel operatora: wybór dnia, pogody i strategii, 4 karty KPI i 3 wykresy doby (opis niżej) |
-| `/#/osiedle` | widok osiedla: miejsce na scenę 3D (Three.js) i tabela elementów z pozycjami |
+| `/#/osiedle` | makieta 3D Three.js: bryły zasobów, kamera, wybór obiektu i jego parametry |
 
 ```
 vpp-frontend/
@@ -465,8 +465,30 @@ vpp-frontend/
     │   └── KpiCards.tsx      karty KPI
     └── views/
         ├── PanelView.tsx     panel operatora
-        └── EstateView.tsx    widok osiedla – tu wchodzi scena 3D
+        └── EstateView.tsx    makieta, wybór obiektu i parametry
 ```
+
+### Makieta osiedla (M2.7)
+
+Otwórz `/#/osiedle` po uruchomieniu `java -jar vpp-app/target/vpp-app.jar --serve`.
+Widok korzysta z konfiguracji pobranej przez `App` z `GET /api/estate` i działa od razu
+po jej wczytaniu. Każdy model ma `assetId` równy `id` zasobu oraz pozycję
+`(x, 0, z)` w układzie Three.js. Dodatnia oś x wskazuje wschód, z wskazuje południe.
+Wymiary brył są umownymi parametrami makiety. Panele pojawiają się na dachach
+budynków z dodatnim `pvPeakKw`.
+
+Przeciągnięcie obraca kamerę, kółko lub przyciski +/− przybliżają widok.
+Przycisk „Widok początkowy” kadruje całe osiedle. Kliknięcie bryły zaznacza obiekt
+złotą ramką i wyświetla parametry. Listę wyboru i katalog obiektów można obsługiwać
+klawiaturą. Układ dopasowuje się do szerokości ekranu. Rozmiar sceny, światło i kadr
+wynikają z granic obiektów, również dla osiedla przesuniętego względem początku osi.
+
+Three.js 0.187.0 oraz jego typy TypeScript dodano po uzgodnieniu zależności.
+Wymagana jest obsługa WebGL w przeglądarce. Błąd inicjalizacji pokazuje komunikat,
+a parametry pozostają dostępne przez listę. Renderowanie odbywa się po zmianie
+kamery, rozmiaru lub zaznaczenia. Przy opuszczeniu widoku zwalniane są geometrie,
+materiały, cienie, kontroler i renderer. Statyczna makieta pokazuje konfigurację;
+animacje przepływów i odtwarzanie kroków należą do M3.
 
 **Budowanie.** `mvn verify` w module `vpp-frontend` pobiera Node (do `vpp-frontend/node/`), uruchamia
 `npm ci`, `npm run build` (sprawdzenie typów TypeScript i budowa do `dist/`) oraz testy. Zbudowana
@@ -479,7 +501,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): formatowanie liczb, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, zwalnianie zasobów graficznych, formatowanie liczb, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).

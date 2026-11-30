@@ -1,11 +1,23 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { EstateConfig } from '../types'
+import { createEnergyLayer } from './energyLayer'
+import type { CableFlow } from './flows'
 import { estateBounds } from './layout'
 import { assetModel, disposeObjects } from './models'
+import { buildNetwork } from './network'
+
+/** Styl „dyspozytorni”: ciemne tło, na którym świecące kable i punkty są dobrze widoczne. */
+const NIGHT = { sky: 0x0b1220, ground: 0x152030, grid: 0x24344d, gridCenter: 0x2f4566 }
 
 export interface SceneControls {
   select(id: string | null): void
+  /** Przepływy prądu w bieżącym kroku doby; null = brak wyniku symulacji. */
+  setFlows(flows: Map<string, CableFlow> | null, maxKw: number): void
   reset(): void
   zoom(factor: number): void
   dispose(): void
@@ -18,13 +30,15 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
   const canvas = renderer.domElement
   canvas.setAttribute('aria-label', 'Makieta osiedla. Obrót przeciągnięciem, przybliżenie kółkiem myszy.')
   canvas.setAttribute('role', 'img')
   host.appendChild(canvas)
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xe8eeea)
+  scene.background = new THREE.Color(NIGHT.sky)
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 10000)
   const controls = new OrbitControls(camera, canvas)
   controls.maxPolarAngle = Math.PI / 2 - 0.08
@@ -33,8 +47,9 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   const span = Math.max(bounds.width, bounds.depth, 60) + 40
   controls.minDistance = 10
   controls.maxDistance = span * 8
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x62745a, 2.5))
-  const sun = new THREE.DirectionalLight(0xfff5dd, 3)
+  scene.fog = new THREE.Fog(NIGHT.sky, span * 1.5, span * 5)
+  scene.add(new THREE.HemisphereLight(0xb8c7ff, 0x1b2433, 1.6))
+  const sun = new THREE.DirectionalLight(0xffe2b8, 2.2)
   sun.position.set(bounds.x + span / 2, span, bounds.z + span / 3)
   sun.target.position.set(bounds.x, 0, bounds.z)
   sun.castShadow = true
@@ -43,25 +58,34 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   sun.shadow.bias = -0.0005
   scene.add(sun, sun.target)
   const ground = new THREE.Mesh(new THREE.BoxGeometry(bounds.width + 40, 1, bounds.depth + 40),
-    new THREE.MeshStandardMaterial({ color: 0xb9cdb6, roughness: 1 }))
+    new THREE.MeshStandardMaterial({ color: NIGHT.ground, roughness: 1 }))
   ground.position.set(bounds.x, -0.6, bounds.z)
   ground.receiveShadow = true
   scene.add(ground)
-  const grid = new THREE.GridHelper(span, 20, 0xa6b8a5, 0xaebfad)
+  const grid = new THREE.GridHelper(span, 20, NIGHT.gridCenter, NIGHT.grid)
   grid.position.set(bounds.x, -0.08, bounds.z)
   scene.add(grid)
   const models = estate.assets.map(assetModel)
   scene.add(...models)
-  const selection = new THREE.BoxHelper(new THREE.Object3D(), 0xb87719)
+  const energy = createEnergyLayer(buildNetwork(estate.assets))
+  scene.add(energy.group)
+  const selection = new THREE.BoxHelper(new THREE.Object3D(), 0xfbbf24)
   selection.visible = false
   scene.add(selection)
 
-  const draw = () => renderer.render(scene, camera)
+  // Poświata: świecą tylko elementy jaśniejsze niż próg (kable i punkty z jasnością HDR > 1).
+  const composer = new EffectComposer(renderer)
+  composer.addPass(new RenderPass(scene, camera))
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 1.15, 0.55, 0.92)
+  composer.addPass(bloom)
+  composer.addPass(new OutputPass())
+  const draw = () => composer.render()
   const reset = () => {
     const vertical = THREE.MathUtils.degToRad(camera.fov)
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect)
-    const radius = Math.hypot(bounds.width + 40, bounds.depth + 40, bounds.height) / 2
-    const distance = radius / Math.sin(Math.min(vertical, horizontal) / 2) * 1.08
+    // kula opisana na osiedlu jest z zapasem – przy widoku z ukosa wystarcza ~3/4 jej odległości
+    const radius = Math.hypot(bounds.width + 16, bounds.depth + 16, bounds.height) / 2
+    const distance = radius / Math.sin(Math.min(vertical, horizontal) / 2) * 0.78
     controls.maxDistance = Math.max(span * 8, distance * 2)
     camera.far = controls.maxDistance * 3
     camera.updateProjectionMatrix()
@@ -74,6 +98,8 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
     const width = Math.max(host.clientWidth, 1)
     const height = Math.max(host.clientHeight, 1)
     renderer.setSize(width, height)
+    composer.setPixelRatio(renderer.getPixelRatio())
+    composer.setSize(width, height)
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     draw()
@@ -83,6 +109,30 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   reset()
   const observer = new ResizeObserver(resize)
   observer.observe(host)
+
+  // Ciągła animacja płynących punktów; wstrzymana, gdy karta przeglądarki jest niewidoczna.
+  let frame = 0
+  let last = 0
+  const tick = (time: number) => {
+    const dt = last === 0 ? 0 : Math.min(0.1, (time - last) / 1000)
+    last = time
+    energy.animate(dt)
+    draw()
+    frame = requestAnimationFrame(tick)
+  }
+  const startLoop = () => {
+    if (frame === 0 && !document.hidden) {
+      last = 0
+      frame = requestAnimationFrame(tick)
+    }
+  }
+  const stopLoop = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+  }
+  const visibility = () => (document.hidden ? stopLoop() : startLoop())
+  document.addEventListener('visibilitychange', visibility)
+  startLoop()
 
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
@@ -119,6 +169,10 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   canvas.addEventListener('webglcontextlost', contextLost)
 
   return {
+    setFlows(flows, maxKw) {
+      energy.setFlows(flows, maxKw)
+      draw()
+    },
     select(id) {
       const model = models.find(object => object.userData.assetId === id)
       selection.visible = Boolean(model)
@@ -134,6 +188,8 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
       draw()
     },
     dispose() {
+      stopLoop()
+      document.removeEventListener('visibilitychange', visibility)
       observer.disconnect()
       canvas.removeEventListener('pointerdown', pointerDown)
       canvas.removeEventListener('pointerup', pointerUp)
@@ -141,7 +197,10 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
       canvas.removeEventListener('webglcontextlost', contextLost)
       controls.removeEventListener('change', draw)
       controls.dispose()
+      energy.dispose()
       disposeObjects(scene)
+      bloom.dispose()
+      composer.dispose()
       sun.shadow.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

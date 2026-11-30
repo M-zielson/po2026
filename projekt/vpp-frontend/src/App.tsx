@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ApiError, getEstate } from './api'
 import { hashFor, VIEWS, viewFromHash, type View } from './navigation'
 import type { EstateConfig } from './types'
-import { EstateView } from './views/EstateView'
 import { PanelView } from './views/PanelView'
 import { AssetReading } from './components/AssetReading'
 import { toChartSeries } from './chartData'
 import { useSimulationSession } from './simulationSession'
+
+// Widok osiedla (Three.js) ładowany osobno: panel otwiera się bez pobierania biblioteki 3D.
+const EstateView = lazy(() => import('./views/EstateView').then((module) => ({ default: module.EstateView })))
 
 /** Aktualny widok z adresu (#/panel, #/osiedle); zmienia się razem z adresem. */
 function useHashView(): View {
@@ -38,18 +40,22 @@ function SimulationViews({ estate, view }: { estate: EstateConfig; view: View })
   const series = useMemo(() => response && toChartSeries(response.result), [response])
   const step = response?.result.steps[index]
   return <>
-    {response && step && series && <div className="controls">
+    {/* Na makiecie kwadrans wybiera pasek czasu pod sceną – ten sam index sesji. */}
+    {view === 'panel' && response && step && series && <div className="controls">
       <label>Kwadrans symulacji · {response.result.timeline.date}{' '}
         <select value={index} onChange={event => session.selectStep(Number(event.target.value))}>
           {series.labels.map((label, i) => <option key={i} value={i}>{label}</option>)}
         </select>
       </label>
-      {view === 'panel' && <div>
+      <div>
         <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
-      </div>}
+      </div>
     </div>}
     {view === 'panel' ? <PanelView estate={estate} session={session} series={series} />
-      : <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset} step={step} />}
+      : <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
+          <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
+            session={session} labels={series?.labels ?? []} />
+        </Suspense>}
   </>
 }
 

@@ -445,7 +445,7 @@ Moduł `vpp-frontend`: **Vite + React + TypeScript**, dwa widoki z nawigacją pr
 | Adres | Widok |
 |---|---|
 | `/#/panel` | panel operatora: wybór dnia, pogody i strategii, 4 karty KPI i 3 wykresy doby (opis niżej) |
-| `/#/osiedle` | makieta 3D Three.js: bryły zasobów, kamera, wybór obiektu i jego parametry |
+| `/#/osiedle` | makieta 3D Three.js: bryły zasobów połączone kablami, przepływ prądu w wybranej chwili doby, odtwarzanie doby, wybór obiektu i jego moc teraz |
 
 ```
 vpp-frontend/
@@ -453,7 +453,8 @@ vpp-frontend/
 ├── package.json      zależności z dokładnymi wersjami (+ package-lock.json)
 ├── vite.config.ts    w trybie dev przekierowanie /api → http://localhost:7070
 └── src/
-    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla
+    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla; SimulationViews: kwadrans i obiekt dla obu widoków
+    ├── simulationSession.ts  wspólna sesja: wynik doby, wybrany kwadrans, formularz, run() (reduktor + hook)
     ├── navigation.ts         widok z adresu (#/panel, #/osiedle)
     ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
@@ -461,11 +462,22 @@ vpp-frontend/
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
     ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki)
     ├── components/
+    │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
     │   └── KpiCards.tsx      karty KPI
+    ├── scene/
+    │   ├── EstateScene.tsx   płótno makiety, przyciski kamery, legenda kolorów
+    │   ├── renderer.ts       scena Three.js: światło, kamera, wybór myszą, pętla klatek z poświatą (bloom)
+    │   ├── layout.ts         wymiary brył i granice osiedla
+    │   ├── models.ts         bryły budynków, wiatraka, magazynu i przyłącza
+    │   ├── network.ts        trasa kabli: magistrala i odgałęzienie do każdego obiektu
+    │   ├── flows.ts          moc, kierunek i kolor prądu w każdym kablu w danym kroku doby
+    │   ├── energyLayer.ts    świecące kable i płynące punkty (Three.js)
+    │   ├── timeline.ts       kolejny krok, zakres, prędkości odtwarzania
+    │   └── TimeBar.tsx       pasek czasu: ▶/❚❚, suwak, prędkość, stan osiedla w tej chwili
     └── views/
         ├── PanelView.tsx     panel operatora
-        └── EstateView.tsx    makieta, wybór obiektu i parametry
+        └── EstateView.tsx    makieta (ładowana leniwie), wybór obiektu, parametry i moc teraz
 ```
 
 ### Makieta osiedla (M2.7)
@@ -485,10 +497,38 @@ wynikają z granic obiektów, również dla osiedla przesuniętego względem poc
 
 Three.js 0.187.0 oraz jego typy TypeScript dodano po uzgodnieniu zależności.
 Wymagana jest obsługa WebGL w przeglądarce. Błąd inicjalizacji pokazuje komunikat,
-a parametry pozostają dostępne przez listę. Renderowanie odbywa się po zmianie
-kamery, rozmiaru lub zaznaczenia. Przy opuszczeniu widoku zwalniane są geometrie,
-materiały, cienie, kontroler i renderer. Statyczna makieta pokazuje konfigurację;
-animacje przepływów i odtwarzanie kroków należą do M3.
+a parametry pozostają dostępne przez listę. Przy opuszczeniu widoku zwalniane są
+geometrie, materiały, cienie, kontroler, poświata i renderer.
+
+### Przepływ prądu na makiecie
+
+![Widok osiedla – przepływ prądu w południe 2025-06-21](docs/img/widok-osiedla.png)
+
+Makieta pokazuje ten sam wynik doby, kwadrans i obiekt co panel operatora (wspólna sesja
+z `simulationSession.ts`, więc zmiana dnia w panelu od razu zmienia makietę, a pasek czasu
+zmienia kwadrans także w panelu). Po bezpośrednim otwarciu `#/osiedle` przycisk
+„Policz dobę” liczy dzień z formularza panelu. Scena jest ciemna („dyspozytornia”), żeby świecące kable
+były dobrze widoczne.
+
+- **Kable.** Wszystkie obiekty łączy magistrala biegnąca najszerszą „ulicą” osiedla. Do każdego
+  obiektu prowadzi odgałęzienie pod kątem prostym, które omija inne budynki (domy z drugiego
+  rzędu idą bokiem). Trasę liczy `network.ts` z pozycji w `estate.json`, bez ręcznego rysowania.
+- **Moc i kierunek.** Odgałęzienie niesie `produkcja − zużycie` obiektu z `AssetFlow`. Odcinek
+  magistrali niesie sumę tego, co wpływa z przyłączy na lewo od niego. Bilans doby jest
+  zerowy w każdym kroku, więc moc na magistrali jest prawdziwym przepływem, a nie ozdobą.
+  Punkty płyną w kierunku prądu. Jasność kabla, liczba punktów i ich prędkość rosną z mocą
+  (skala: największa moc na kablu w tej dobie).
+- **Kolory:** zielony – energia z paneli i wiatraka, eksport; bursztynowy – import z sieci
+  (także odbiorcy zasilani w tej chwili z sieci); fioletowy – magazyn. Kabel bez przepływu
+  jest szary.
+- **Pasek czasu** pod makietą: ▶/❚❚, suwak przez kroki doby, prędkość 1×, 4× lub 16× (kroków
+  na sekundę), a obok produkcja, zużycie, magazyn i sieć w tej chwili. Inspektor pokazuje
+  moc wybranego obiektu w tej chwili (panele, zużycie, bilans; magazyn: ładowanie
+  i stan naładowania; wiatrak: wiatr na 80 m).
+- **Wydajność.** Punkty są instancjami jednej siatki (`InstancedMesh`), poświata to
+  `UnrealBloomPass` z progiem, więc świecą tylko kable i punkty. Pętla klatek staje,
+  gdy karta jest ukryta. Kod makiety (z Three.js) ładuje się dopiero po wejściu
+  na `#/osiedle` (`React.lazy`), więc panel otwiera się szybciej.
 
 **Budowanie.** `mvn verify` w module `vpp-frontend` pobiera Node (do `vpp-frontend/node/`), uruchamia
 `npm ci`, `npm run build` (sprawdzenie typów TypeScript i budowa do `dist/`) oraz testy. Zbudowana
@@ -501,7 +541,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, zwalnianie zasobów graficznych, formatowanie liczb, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, zwalnianie zasobów graficznych, formatowanie liczb, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
@@ -541,6 +581,8 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez symulację, do pliku CSV i podsumowania |
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami i metrykami, kody błędów |
+| [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
+| [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | przepływ prądu na makiecie: kable, moc i kolor w kroku doby, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
 | [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
 | [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych i Open-Meteo |
@@ -562,7 +604,7 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | pogoda | Open-Meteo (Forecast i Historical Weather API), `java.net.http.HttpClient` |
 | frontend | Vite, React, TypeScript, Vitest; budowa przez frontend-maven-plugin |
 | wykresy | Apache ECharts 6 |
-| *planowane:* scena 3D | Three.js |
+| scena 3D | Three.js (OrbitControls, poświata UnrealBloomPass) |
 
 ---
 

@@ -6,15 +6,21 @@ actor Operator
 
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
+        component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans i assetId)" as Session
         component "Panel operatora\n(#/panel: karty KPI,\nwykresy Apache ECharts)" as Panel
-        component "EstateView\n(#/osiedle; wybór i parametry)" as Scene
+        component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz, TimeBar)" as Scene
+        component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
-        component "Three.js\nWebGLRenderer, OrbitControls" as Three
-        component "SimulationViews\nwspólny wynik, kwadrans i assetId" as Session
+        component "energyLayer.ts\n(świecące kable,\npłynące punkty)" as Energy
+        component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
         Session --> Panel : formularz, wynik i serie
-        Session --> Scene : wybrany krok i assetId
-        Scene --> Models : estate, selectedId
-        Models --> Three : bryły, kamera i raycasting
+        Session --> Scene : wynik, kwadrans i assetId
+        Scene --> Session : selectStep() z paska czasu
+        Scene --> Flows : zasoby, StepResult
+        Scene --> Models : estate, selectedId,\nprzepływy w kroku
+        Models --> Energy : setFlows(), animate(dt)
+        Models --> Three : bryły, kamera, raycasting,\npętla klatek z poświatą
+        Energy --> Three
     }
 }
 

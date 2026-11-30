@@ -1,29 +1,80 @@
-import type { EstateConfig, StepResult } from '../types'
+import { useMemo } from 'react'
 import { AssetReading } from '../components/AssetReading'
+import { formatKw, formatKwh } from '../format'
 import { EstateScene } from '../scene/EstateScene'
+import { cableFlows, dayMaxKw, injection } from '../scene/flows'
 import { assetLabels } from '../scene/layout'
+import { buildNetwork } from '../scene/network'
+import { TimeBar } from '../scene/TimeBar'
+import type { SimulationSession } from '../simulationSession'
+import type { AssetConfig, EstateConfig, StepResult } from '../types'
 import './estate.css'
 
-/** Makieta i parametry korzystają z tej samej konfiguracji pobranej przez App. */
-export function EstateView({ estate, selectedId, onSelect, step }: {
+/**
+ * Moc wybranego obiektu w wybranym kwadransie – uzupełnia produkcję i pobór z AssetReading
+ * o to, co zależy od rodzaju obiektu (kierunek pracy magazynu i sieci, wiatr, bilans budynku).
+ */
+function CurrentPower({ asset, step }: { asset: AssetConfig; step: StepResult }) {
+  const flow = step.flows.find((f) => f.assetId === asset.id)
+  if (!flow) return null
+  const net = injection(flow)
+  switch (asset.type) {
+    case 'BATTERY':
+      return <>
+        <dt>Teraz</dt><dd>{net < 0 ? 'ładowanie' : net > 0 ? 'rozładowanie' : 'bez pracy'} {formatKw(Math.abs(net))}</dd>
+        <dt>Stan naładowania</dt><dd>{formatKwh(step.batterySocKwh)}</dd>
+      </>
+    case 'GRID':
+      return <><dt>Teraz</dt><dd>{net > 0 ? 'import' : net < 0 ? 'eksport' : 'bez wymiany'} {formatKw(Math.abs(net))}</dd></>
+    case 'WIND_TURBINE':
+      return <><dt>Wiatr na 80 m</dt>
+        <dd>{step.conditions.weather.windSpeed80mMs.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} m/s</dd></>
+    default:
+      return <><dt>Bilans teraz</dt><dd>{net >= 0 ? 'oddaje' : 'pobiera'} {formatKw(Math.abs(net))}</dd></>
+  }
+}
+
+/**
+ * Makieta z przepływem prądu. Wynik, kwadrans i wybrany obiekt należą do wspólnej sesji
+ * (simulationSession.ts), więc panel i makieta pokazują tę samą chwilę doby.
+ */
+export function EstateView({ estate, selectedId, onSelect, session, labels }: {
   estate: EstateConfig
   selectedId: string | null
   onSelect: (id: string | null) => void
-  step?: StepResult
+  session: SimulationSession
+  /** Etykiety kwadransów z wykresów panelu (czas lokalny, także dni zmiany czasu). */
+  labels: string[]
 }) {
+  const { response, index, selectStep, loading, error } = session
   const selected = estate.assets.find(asset => asset.id === selectedId)
+
+  const network = useMemo(() => buildNetwork(estate.assets), [estate])
+  const steps = useMemo(() => response?.result.steps ?? [], [response])
+  const maxKw = useMemo(() => dayMaxKw(network, steps), [network, steps])
+  const step = steps[index]
+  const flows = useMemo(() => (step ? cableFlows(network, step) : null), [network, step])
 
   return (
     <section className="estate">
       <div className="estate-heading">
         <div>
           <h2>Osiedle z perspektywy energii</h2>
-          <p className="muted">Obróć makietę przeciągnięciem. Kółkiem myszy przybliżysz widok.</p>
+          <p className="muted">
+            {response
+              ? `Doba ${response.result.timeline.date} – odtwórz ją paskiem czasu. Obróć makietę przeciągnięciem, kółkiem przybliżysz.`
+              : 'Policz dobę, a na kablach popłynie prąd. Obróć makietę przeciągnięciem, kółkiem przybliżysz.'}
+          </p>
+          {error && <p className="error">Nie udało się policzyć doby: {error}</p>}
         </div>
-        <span className="estate-count">{estate.assets.length} obiektów</span>
+        {response ? <span className="estate-count">{estate.assets.length} obiektów</span> : (
+          <button className="run-day" disabled={loading} onClick={() => void session.run(session.request)}>
+            {loading ? 'Liczę dobę…' : `Policz dobę ${session.request.date}`}
+          </button>
+        )}
       </div>
       <div className="estate-workspace">
-        <EstateScene estate={estate} selectedId={selectedId} onSelect={onSelect} />
+        <EstateScene estate={estate} selectedId={selectedId} onSelect={onSelect} flows={flows} maxKw={maxKw} />
         <aside className="estate-inspector" aria-label="Informacje o obiekcie">
           <AssetReading assets={estate.assets} id={selectedId} onSelect={onSelect} step={step} />
           <div className="asset-details" aria-live="polite">
@@ -37,12 +88,14 @@ export function EstateView({ estate, selectedId, onSelect, step }: {
                 {selected.dwellings > 0 && <><dt>Liczba lokali</dt><dd>{selected.dwellings}</dd></>}
                 {selected.ratedPowerKw > 0 && <><dt>Moc znamionowa</dt><dd>{selected.ratedPowerKw} kW</dd></>}
                 {selected.capacityKwh > 0 && <><dt>Pojemność</dt><dd>{selected.capacityKwh} kWh</dd></>}
+                {step && <CurrentPower asset={selected} step={step} />}
               </dl>
             </> : <p className="muted">Kliknij obiekt na makiecie lub wybierz go z listy.</p>}
           </div>
           <p className="scene-note">Bryły przedstawiają położenie zasobów. Ich wymiary są umowne.</p>
         </aside>
       </div>
+      {steps.length > 0 && <TimeBar steps={steps} labels={labels} step={index} onStep={selectStep} />}
       <details className="estate-directory">
         <summary>Lista obiektów osiedla</summary>
         <div className="estate-table-scroll">

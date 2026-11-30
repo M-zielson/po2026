@@ -100,16 +100,6 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
-.scene-placeholder {
-  display: grid;
-  place-items: center;
-  height: 320px;
-  margin-bottom: 16px;
-  border: 2px dashed var(--border);
-  border-radius: 8px;
-  color: var(--muted);
-}
-
 /* ---------- panel operatora: karty KPI i wykresy ---------- */
 
 .kpi-cards {

@@ -1,0 +1,142 @@
+/**
+ * Typy JSON z API – odpowiedniki rekordów Javy z kontraktu vpp-domain i modułu vpp-app.
+ * Przy zmianie kontraktu (PR z etykietą „kontrakt”) trzeba je zaktualizować.
+ * Konwencje jak w Javie: moc w kW, energia w kWh, czas jako ISO-8601 UTC, krok jako np. "PT15M".
+ */
+
+export type AssetType =
+  | 'APARTMENT_BLOCK'
+  | 'HOUSE'
+  | 'SCHOOL'
+  | 'WIND_TURBINE'
+  | 'BATTERY'
+  | 'GRID'
+
+export interface Location {
+  latitude: number
+  longitude: number
+  zone: string
+}
+
+/** Położenie na makiecie 3D [m]: x na wschód, z na południe. */
+export interface Position {
+  x: number
+  z: number
+}
+
+export interface AssetConfig {
+  id: string
+  type: AssetType
+  name: string
+  pvPeakKw: number
+  ratedPowerKw: number
+  capacityKwh: number
+  dwellings: number
+  position: Position
+}
+
+/** GET /api/estate */
+export interface EstateConfig {
+  name: string
+  location: Location
+  assets: AssetConfig[]
+}
+
+export interface Weather {
+  time: string
+  tiltedIrradianceWm2: number
+  windSpeed80mMs: number
+  temperatureC: number
+  cloudCoverPct: number
+}
+
+export interface Conditions {
+  time: string
+  weather: Weather
+  pricePlnPerKwh: number
+}
+
+/** Moc elementu w kroku: obie wartości ≥ 0, z punktu widzenia sieci osiedla. */
+export interface AssetFlow {
+  assetId: string
+  type: AssetType
+  productionKw: number
+  consumptionKw: number
+}
+
+/** Znaki: batteryKw + ładowanie / − rozładowanie; gridKw + import / − eksport. */
+export interface StepResult {
+  time: string
+  step: string
+  conditions: Conditions
+  flows: AssetFlow[]
+  productionKw: number
+  consumptionKw: number
+  batteryKw: number
+  gridKw: number
+  batterySocKwh: number
+}
+
+export interface Timeline {
+  date: string
+  step: string
+  zone: string
+}
+
+export type StrategyType = 'RULE_BASED' | 'PRICE_BASED'
+export type BatteryMode = 'AUTO' | 'CHARGE_NOW' | 'HOLD_FOR_EVENING'
+export type WeatherSource = 'openmeteo' | 'synthetic'
+
+export interface AssetOutage {
+  assetId: string
+  from: string
+  to: string
+}
+
+export interface OperatorSettings {
+  strategy: StrategyType
+  batteryMode: BatteryMode
+  outages: AssetOutage[]
+  exportLimitKw: number | null
+  seed: number
+}
+
+export interface SimulationResult {
+  timeline: Timeline
+  settings: OperatorSettings
+  steps: StepResult[]
+}
+
+/** Metryki doby; wskaźniki jako ułamek 0–1 albo null, gdy nie da się ich policzyć. */
+export interface DayMetrics {
+  productionKwh: number
+  consumptionKwh: number
+  importKwh: number
+  exportKwh: number
+  batteryChargeKwh: number
+  batteryDischargeKwh: number
+  selfSufficiency: number | null
+  selfConsumption: number | null
+  importCostPln: number
+  exportRevenuePln: number
+  netCostPln: number
+  peakImportKw: number
+  peakExportKw: number
+}
+
+/** Treść POST /api/simulate – wymagana tylko data. */
+export interface SimulationRequest {
+  date: string
+  weather?: WeatherSource
+  seed?: number
+  strategy?: StrategyType
+  batteryMode?: BatteryMode
+  outages?: AssetOutage[]
+  exportLimitKw?: number | null
+}
+
+/** Odpowiedź POST /api/simulate */
+export interface SimulationResponse {
+  result: SimulationResult
+  metrics: DayMetrics
+}

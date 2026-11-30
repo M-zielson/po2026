@@ -14,6 +14,7 @@
         <module>vpp-domain</module>
         <module>vpp-engine</module>
         <module>vpp-data</module>
+        <module>vpp-frontend</module>
         <module>vpp-app</module>
     </modules>
 
@@ -52,6 +53,11 @@
             <dependency>
                 <groupId>pl.agh.po.vpp</groupId>
                 <artifactId>vpp-data</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>pl.agh.po.vpp</groupId>
+                <artifactId>vpp-frontend</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

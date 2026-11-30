@@ -8,6 +8,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.javalin.Javalin;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
+import io.javalin.http.staticfiles.Location;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pl.agh.po.vpp.domain.InvalidEstateException;
@@ -16,8 +17,9 @@ import pl.agh.po.vpp.domain.WeatherUnavailableException;
 import java.util.List;
 
 /**
- * Serwer HTTP (Javalin) z API dla panelu operatora i sceny 3D:
+ * Serwer HTTP (Javalin): strona panelu operatora i API dla panelu i sceny 3D.
  * <ul>
+ *   <li>{@code /} – zbudowany frontend (moduł vpp-frontend, katalog {@code public/} w jarze),</li>
  *   <li>{@code GET /api/estate} – opis osiedla ({@link pl.agh.po.vpp.domain.EstateConfig}),</li>
  *   <li>{@code POST /api/simulate} – jedna doba: {@link SimulationRequest} → {@link SimulationResponse}.</li>
  * </ul>
@@ -33,6 +35,8 @@ public final class WebServer {
 
     private static final Logger log = LoggerFactory.getLogger(WebServer.class);
     private static final String JSON = "application/json; charset=utf-8";
+    /** Katalog w jarze ze zbudowaną stroną (vpp-frontend). */
+    static final String FRONTEND_DIRECTORY = "/public";
 
     private final SimulationService service;
     private final ObjectMapper mapper = JsonMapper.builder()
@@ -68,8 +72,18 @@ public final class WebServer {
 
     private void configure(JavalinConfig config) {
         config.startup.showJavalinBanner = false;
+        if (WebServer.class.getResource(FRONTEND_DIRECTORY + "/index.html") != null) {
+            config.staticFiles.add(FRONTEND_DIRECTORY, Location.CLASSPATH);
+        } else {
+            log.warn("Brak zbudowanego frontendu w jarze ({}) – działa tylko API", FRONTEND_DIRECTORY);
+        }
         config.routes.get("/api/estate", ctx -> json(ctx, 200, service.estate()));
         config.routes.post("/api/simulate", this::simulate);
+        config.routes.error(404, "*", ctx -> {
+            if (ctx.path().startsWith("/api")) {
+                error(ctx, 404, "Nie ma takiego adresu API: " + ctx.method() + " " + ctx.path());
+            }
+        });
         config.routes.exception(Exception.class, (e, ctx) -> {
             log.error("Nieobsłużony błąd {} {}", ctx.method(), ctx.path(), e);
             error(ctx, 500, "Wewnętrzny błąd serwera");

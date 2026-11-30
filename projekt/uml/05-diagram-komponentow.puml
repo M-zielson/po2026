@@ -5,14 +5,17 @@ skinparam componentStyle rectangle
 actor Operator
 
 node "Przeglądarka" {
-    component "Panel operatora\n(planowany: vpp-frontend,\nReact + ECharts)" as Panel
-    component "Widok osiedla 3D\n(planowany: Three.js)" as Scene
+    component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
+        component "Panel operatora\n(#/panel)" as Panel
+        component "Widok osiedla\n(#/osiedle; scena 3D Three.js\n– planowana)" as Scene
+    }
 }
 
 node "JVM: java -jar vpp-app.jar" {
     component "vpp-app" as App {
         portin "HTTP :7070" as Http
         component "WebServer\n(Javalin)" as Web
+        file "public/\n(zbudowany frontend\nw jarze)" as Static
         component "Main\n(tryb konsolowy)" as Cli
         component "SimulationService" as Service
         component "EngineDaySimulator\n(adapter)" as Adapter
@@ -34,7 +37,9 @@ Operator --> Scene
 Operator --> Cli : wiersz poleceń
 Panel --> Http : GET /api/estate\nPOST /api/simulate (JSON)
 Scene --> Http : GET /api/estate
+Front ..> Http : GET / (strona)
 Http - Web
+Web --> Static : serwuje stronę
 Web --> Service
 Cli --> Service
 Service --> Adapter : DaySimulator

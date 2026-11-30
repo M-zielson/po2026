@@ -23,7 +23,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 |---|---|---|
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
 | M1 Szkielet end-to-end | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ zaimplementowane: PV, profile i bilans; bateria i wiatrak w M2 |
-| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API) |
+| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API), szkielet `vpp-frontend` (strona w przeglądarce) |
 | M3 Sterowanie i animacja | zmiana strategii, sterowanie magazynem, awarie, animowana scena | ⏳ |
 | M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ |
 
@@ -50,7 +50,7 @@ kontrakt w `vpp-domain`.
 | `vpp-engine` | modele elementów osiedla, magazyn, strategie sterowania, pętla symulacji | `vpp-domain` |
 | `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii, wczytywanie osiedla, metryki, eksport CSV | `vpp-domain` |
 | `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP z API (`WebServer`, Javalin); później SSE i serwowanie frontendu | wszystkie powyższe |
-| `vpp-frontend` *(planowany)* | panel operatora i scena 3D (Vite, React, TypeScript, Three.js) | API z `vpp-app` |
+| `vpp-frontend` | strona w przeglądarce: panel operatora i widok osiedla (Vite, React, TypeScript); budowana przez Mavena do jara | API z `vpp-app` |
 
 Kontrakt `vpp-domain` zmieniamy tylko osobnym Pull Requestem, który zatwierdzają obaj autorzy.
 
@@ -59,11 +59,12 @@ Kontrakt `vpp-domain` zmieniamy tylko osobnym Pull Requestem, który zatwierdzaj
 ```
 projekt/
 ├── pom.xml          parent Maven
-├── data/            estate.json (później: cache pogody, ceny)
+├── data/            estate.json, weather-cache/ (dni pogody do pracy bez internetu)
 ├── uml/             diagramy PlantUML
 ├── vpp-domain/
 ├── vpp-engine/
 ├── vpp-data/
+├── vpp-frontend/    strona (React + TypeScript)
 └── vpp-app/
 ```
 
@@ -286,7 +287,8 @@ mvn -B verify
 
 Raport pokrycia testami (JaCoCo) dla każdego modułu: `<moduł>/target/site/jacoco/index.html`.
 
-Budowanie tworzy też jeden plik wykonywalny ze wszystkimi zależnościami: `vpp-app/target/vpp-app.jar`.
+Budowanie tworzy też jeden plik wykonywalny ze wszystkimi zależnościami i zbudowaną stroną:
+`vpp-app/target/vpp-app.jar`. Node do budowy frontendu Maven pobiera sam (nie trzeba go instalować).
 
 ## Uruchomienie trybu konsolowego
 
@@ -369,8 +371,9 @@ Podział przeglądów: [M1 — podział prac](M1-implementation.md).
 
 ## Serwer i API
 
-Serwer HTTP (`WebServer`, Javalin 7) udostępnia API dla panelu operatora i sceny 3D. Liczy dokładnie
-to samo co tryb konsolowy – oba korzystają z `SimulationService`.
+Serwer HTTP (`WebServer`, Javalin 7) serwuje stronę panelu (pod `/`) i API dla panelu i sceny 3D.
+Liczy dokładnie to samo co tryb konsolowy – oba korzystają z `SimulationService`.
+Po uruchomieniu wystarczy otworzyć w przeglądarce `http://localhost:7070`.
 
 ```bash
 cd projekt
@@ -426,6 +429,48 @@ Każdy błąd wraca jako JSON `{"error": "czytelny komunikat"}`:
 
 Testy integracyjne (`WebServerTest`) uruchamiają prawdziwy serwer na losowym porcie i wysyłają
 prawdziwe zapytania HTTP; prawdziwa pogoda pochodzi z dni zapisanych w repo, bez internetu.
+Nieznany adres pod `/api` zwraca `404` z JSON-em, a nie stronę.
+
+## Frontend
+
+Moduł `vpp-frontend`: **Vite + React + TypeScript**, dwa widoki z nawigacją przez adres z `#`
+(bez dodatkowej biblioteki – odświeżenie strony i „wstecz” działają):
+
+| Adres | Widok |
+|---|---|
+| `/#/panel` | panel operatora: wybór dnia i pogody, „Symuluj”, metryki doby *(szkielet – wykresy w kolejnym kroku)* |
+| `/#/osiedle` | widok osiedla: miejsce na scenę 3D (Three.js) i tabela elementów z pozycjami |
+
+```
+vpp-frontend/
+├── pom.xml           frontend-maven-plugin: pobiera Node, npm ci, build, testy
+├── package.json      zależności z dokładnymi wersjami (+ package-lock.json)
+├── vite.config.ts    w trybie dev przekierowanie /api → http://localhost:7070
+└── src/
+    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla
+    ├── navigation.ts         widok z adresu (#/panel, #/osiedle)
+    ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
+    ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
+    ├── format.ts             liczby po polsku: kWh, kW, zł, %
+    └── views/
+        ├── PanelView.tsx     panel operatora
+        └── EstateView.tsx    widok osiedla – tu wchodzi scena 3D
+```
+
+**Budowanie.** `mvn verify` w module `vpp-frontend` pobiera Node (do `vpp-frontend/node/`), uruchamia
+`npm ci`, `npm run build` (sprawdzenie typów TypeScript i budowa do `dist/`) oraz testy. Zbudowana
+strona trafia do jara jako `public/`, a `WebServer` serwuje ją pod `/`.
+
+**Praca nad frontendem** (szybkie odświeżanie bez przebudowy jara; wymaga Node 22+ lokalnie):
+
+```bash
+java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porcie 7070
+cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
+```
+
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): formatowanie liczb, nawigacja i klient API
+z udawanym `fetch` – bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
+(`.npmrc`: `ignore-scripts=true`).
 
 ## Diagramy UML
 
@@ -440,7 +485,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami i metrykami, kody błędów |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
 | [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
-| [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: przeglądarka, serwer, moduły, pliki danych i Open-Meteo |
+| [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych i Open-Meteo |
 
 Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Graphviza).
 
@@ -457,7 +502,8 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | CI | GitHub Actions (`mvn -B verify`) |
 | serwer HTTP | Javalin 7 (REST; *planowane:* SSE) |
 | pogoda | Open-Meteo (Forecast i Historical Weather API), `java.net.http.HttpClient` |
-| *planowane:* frontend | Vite, React, TypeScript, Three.js, Apache ECharts |
+| frontend | Vite, React, TypeScript, Vitest; budowa przez frontend-maven-plugin |
+| *planowane:* wykresy i scena 3D | Apache ECharts, Three.js |
 
 ---
 

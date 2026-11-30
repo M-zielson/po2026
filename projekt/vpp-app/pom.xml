@@ -27,6 +27,11 @@
             <groupId>pl.agh.po.vpp</groupId>
             <artifactId>vpp-data</artifactId>
         </dependency>
+        <!-- Zbudowana strona (katalog public/ w jarze) – serwuje ją WebServer -->
+        <dependency>
+            <groupId>pl.agh.po.vpp</groupId>
+            <artifactId>vpp-frontend</artifactId>
+        </dependency>
 
         <!-- Serwer HTTP: REST API (później także serwowanie frontendu i SSE) -->
         <dependency>

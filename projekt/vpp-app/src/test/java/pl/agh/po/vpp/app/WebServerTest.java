@@ -74,6 +74,30 @@ class WebServerTest {
         return json.readTree(response.body());
     }
 
+    // ---------- strona (frontend z jara) ----------
+
+    @Test
+    void stronaGlownaToZbudowanyFrontend() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = get("/");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                type -> assertThat(type).startsWith("text/html"));
+        assertThat(response.body()).contains("<div id=\"root\">", "Symulator VPP");
+    }
+
+    @Test
+    void nieznanyAdresApiTo404JakoJson() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = get("/api/nie-ma-takiego");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(body(response).get("error").asText()).contains("/api/nie-ma-takiego");
+    }
+
     // ---------- GET /api/estate ----------
 
     @Test

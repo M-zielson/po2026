@@ -110,7 +110,7 @@ export function PanelView({ estate }: { estate: EstateConfig }) {
           <h3>Magazyn energii</h3>
           {!batteryWasActive(series) && (
             <p className="muted note">
-              Magazyn nie pracował tej doby – silnik podłączy baterię i wiatrak w etapie M2.3.
+              Magazyn nie pracował tej doby – nie było nadwyżki produkcji do zmagazynowania albo osiedle nie ma magazynu.
             </p>
           )}
           <Chart option={charts.battery} height={220} label="Wykres stanu magazynu energii" />

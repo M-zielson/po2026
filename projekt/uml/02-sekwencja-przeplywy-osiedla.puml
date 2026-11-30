@@ -1,0 +1,63 @@
+@startuml
+title Przepływ prądu na makiecie – odtwarzanie doby
+autonumber
+actor Operator
+participant "App\n(useSimulation)" as App
+participant WebServer as API
+participant EstateView as View
+participant TimeBar as Bar
+participant "network.ts / flows.ts" as Flows
+participant EstateScene as Component
+participant "renderer.ts" as Scene
+participant "energyLayer.ts" as Energy
+
+== Wspólny wynik doby (panel i makieta) ==
+App -> API : POST /api/simulate (domyślny dzień)
+API --> App : SimulationResponse (kroki, AssetFlow)
+App -> View : estate, response, step
+View -> Flows : buildNetwork(assets)
+Flows --> View : magistrala + odgałęzienie do każdego obiektu
+View -> Flows : dayMaxKw(network, steps)
+note right of Flows
+  największa moc na kablu w ciągu doby –
+  skala jasności i liczby punktów
+end note
+
+== Jedna chwila doby ==
+View -> Flows : cableFlows(network, steps[step])
+note right of Flows
+  odgałęzienie: produkcja − zużycie obiektu
+  odcinek magistrali: suma wstrzyknięć
+  przyłączy na lewo od niego
+  kolor: zielony (OZE, eksport),
+  bursztyn (import), fiolet (magazyn)
+end note
+Flows --> View : Map<idKabla, CableFlow>
+View -> Component : flows, maxKw
+Component -> Scene : setFlows(flows, maxKw)
+Scene -> Energy : setFlows(flows, maxKw)
+Energy -> Energy : kolor i poświata rury,\nliczba i prędkość punktów
+
+loop każda klatka (requestAnimationFrame, wstrzymane przy ukrytej karcie)
+  Scene -> Energy : animate(dt)
+  Energy -> Energy : przesunięcie punktów\nw kierunku przepływu
+  Scene -> Scene : EffectComposer: render + UnrealBloomPass
+end
+
+== Odtwarzanie ==
+Operator -> Bar : ▶ (prędkość 1× / 4× / 16×)
+loop co 1000 / prędkość ms
+  Bar -> App : onStep(nextStep(step))
+  App -> View : step
+  View -> Flows : cableFlows(network, steps[step])
+  View -> Component : flows
+  View -> View : „moc teraz” wybranego obiektu
+end
+Operator -> Bar : suwak
+Bar -> App : onStep(wybrany krok)
+
+Operator -> App : zmiana zakładki
+Component -> Scene : dispose()
+Scene -> Energy : dispose()
+Scene -> Scene : zatrzymanie pętli,\nzwolnienie bloom, composer i renderera
+@enduml

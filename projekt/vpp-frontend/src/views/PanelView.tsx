@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ApiError, simulate } from '../api'
+import { useEffect, useMemo, useState } from 'react'
 import { batteryWasActive, toChartSeries } from '../chartData'
 import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
 import { KpiCards } from '../components/KpiCards'
-import type { EstateConfig, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
-
-/** Dzień pokazywany po otwarciu panelu – zapisany w repo, więc działa także bez internetu. */
-const DEFAULT_DATE = '2025-06-21'
+import type { EstateConfig, StrategyType, WeatherSource } from '../types'
+import { DEFAULT_REQUEST, type SimulationState } from '../useSimulation'
 
 /** Jasny / ciemny motyw strony – wykresy dobierają do niego kolory. */
 function usePrefersDark(): boolean {
@@ -23,31 +20,14 @@ function usePrefersDark(): boolean {
 }
 
 /** Panel operatora: wybór dnia, pogody i strategii, karty KPI i trzy wykresy doby. */
-export function PanelView({ estate }: { estate: EstateConfig }) {
-  const [date, setDate] = useState(DEFAULT_DATE)
-  const [weather, setWeather] = useState<WeatherSource>('openmeteo')
-  const [strategy, setStrategy] = useState<StrategyType>('RULE_BASED')
-  const [response, setResponse] = useState<SimulationResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+export function PanelView({ estate, simulation }: { estate: EstateConfig; simulation: SimulationState }) {
+  const { response, loading, error, run } = simulation
+  const shown = response?.result
+  // Formularz startuje od dnia, który jest już policzony (np. po powrocie z widoku osiedla).
+  const [date, setDate] = useState(shown?.timeline.date ?? DEFAULT_REQUEST.date)
+  const [weather, setWeather] = useState<WeatherSource>(DEFAULT_REQUEST.weather ?? 'openmeteo')
+  const [strategy, setStrategy] = useState<StrategyType>(shown?.settings.strategy ?? 'RULE_BASED')
   const colors = usePrefersDark() ? DARK : LIGHT
-
-  const run = useCallback(async (request: SimulationRequest) => {
-    setLoading(true)
-    setError(null)
-    try {
-      setResponse(await simulate(request))
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  // Po otwarciu panelu od razu policz dzień domyślny, żeby nie był pusty.
-  useEffect(() => {
-    void run({ date: DEFAULT_DATE, weather: 'openmeteo', strategy: 'RULE_BASED' })
-  }, [run])
 
   const series = useMemo(() => (response ? toChartSeries(response.result) : null), [response])
   const charts = useMemo(

@@ -1,0 +1,125 @@
+package pl.agh.po.vpp.app;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.javalin.Javalin;
+import io.javalin.config.JavalinConfig;
+import io.javalin.http.Context;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import pl.agh.po.vpp.domain.InvalidEstateException;
+import pl.agh.po.vpp.domain.WeatherUnavailableException;
+
+import java.util.List;
+
+/**
+ * Serwer HTTP (Javalin) z API dla panelu operatora i sceny 3D:
+ * <ul>
+ *   <li>{@code GET /api/estate} – opis osiedla ({@link pl.agh.po.vpp.domain.EstateConfig}),</li>
+ *   <li>{@code POST /api/simulate} – jedna doba: {@link SimulationRequest} → {@link SimulationResponse}.</li>
+ * </ul>
+ * Błędy wracają jako JSON {@code {"error": "..."}} z kodem: 400 złe zapytanie albo ustawienia,
+ * których silnik nie obsługuje; 503 brak pogody; 500 błąd silnika lub konfiguracji.
+ * Trasy i obsługa błędów są w konfiguracji ({@code config.routes}) – tak wymaga Javalin 7.
+ */
+public final class WebServer {
+
+    /** Treść odpowiedzi z błędem. */
+    record ApiError(String error) {
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(WebServer.class);
+    private static final String JSON = "application/json; charset=utf-8";
+
+    private final SimulationService service;
+    private final ObjectMapper mapper = JsonMapper.builder()
+            .addModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .disable(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
+            .build();
+    private Javalin app;
+
+    public WebServer(SimulationService service) {
+        if (service == null) {
+            throw new IllegalArgumentException("Wymagany serwis symulacji");
+        }
+        this.service = service;
+    }
+
+    /** @param port numer portu; 0 = dowolny wolny (testy) */
+    public WebServer start(int port) {
+        app = Javalin.create(this::configure).start(port);
+        log.info("Serwer HTTP nasłuchuje na porcie {}", app.port());
+        return this;
+    }
+
+    public int port() {
+        return app.port();
+    }
+
+    public void stop() {
+        if (app != null) {
+            app.stop();
+        }
+    }
+
+    private void configure(JavalinConfig config) {
+        config.startup.showJavalinBanner = false;
+        config.routes.get("/api/estate", ctx -> json(ctx, 200, service.estate()));
+        config.routes.post("/api/simulate", this::simulate);
+        config.routes.exception(Exception.class, (e, ctx) -> {
+            log.error("Nieobsłużony błąd {} {}", ctx.method(), ctx.path(), e);
+            error(ctx, 500, "Wewnętrzny błąd serwera");
+        });
+    }
+
+    private void simulate(Context ctx) throws JsonProcessingException {
+        SimulationRequest request;
+        try {
+            request = mapper.readValue(ctx.body(), SimulationRequest.class);
+        } catch (JsonProcessingException e) {
+            error(ctx, 400, "Niepoprawne zapytanie: " + describe(e));
+            return;
+        }
+
+        try {
+            json(ctx, 200, service.simulate(request, List.of()));
+        } catch (WeatherUnavailableException e) {
+            error(ctx, 503, e.getMessage());
+        } catch (InvalidEstateException e) {
+            log.error("Błąd konfiguracji osiedla", e);
+            error(ctx, 500, "Błąd konfiguracji osiedla: " + e.getMessage());
+        } catch (IllegalArgumentException e) {
+            // np. strategia lub tryb magazynu, których silnik jeszcze nie obsługuje, ujemny limit eksportu
+            error(ctx, 400, e.getMessage());
+        } catch (IllegalStateException e) {
+            log.error("Symulacja przerwana", e);
+            error(ctx, 500, "Błąd symulacji: " + e.getMessage());
+        }
+    }
+
+    private void json(Context ctx, int status, Object body) throws JsonProcessingException {
+        ctx.status(status).contentType(JSON).result(mapper.writeValueAsString(body));
+    }
+
+    private void error(Context ctx, int status, String message) {
+        try {
+            json(ctx, status, new ApiError(message));
+        } catch (JsonProcessingException e) {
+            ctx.status(status).result(message);
+        }
+    }
+
+    /** Komunikat błędu zapytania: z walidacji rekordu, jeśli to ona zgłosiła problem, inaczej z Jacksona. */
+    private static String describe(JsonProcessingException e) {
+        for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof IllegalArgumentException) {
+                return cause.getMessage();
+            }
+        }
+        return e.getOriginalMessage();
+    }
+}

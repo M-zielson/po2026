@@ -10,7 +10,7 @@ Po M1 konsola potrafi policzyć dobę osiedla. W M2 nadwyżka produkcji może na
 | 2.2 · Turbina | A · silnik | Osobny PR po odbiorze baterii. Wykorzystuje `AbstractGenerator` z M1. |
 | 2.3 · Sterowanie | A · silnik | Łączy 2.1 i 2.2 z builderem, bilansem oraz zdarzeniami doby. |
 | 2.4 · Pogoda | B · dane | Open-Meteo, cache i wybór pogody w CLI są już na `main`. Przy odbiorze sprawdzić scenariusz offline i zmianę czasu. |
-| 2.5 · API i KPI | B · aplikacja | `MetricsCalculator` jest na `main`. Endpointy mają implementację na `feature/web-server`. Kontynuacja w istniejącej pracy B. |
+| 2.5 · API i KPI | B · aplikacja | `MetricsCalculator` jest na `main`. Endpointy i WebServer są już na `main`. Odbiór pełnego M2 obejmie symulację z baterią i turbiną. |
 | 2.6 · Panel | B · frontend | Korzysta z API 2.5. |
 | 2.7 · Makieta | A · scena | Korzysta z klienta i routingu 2.6 oraz konfiguracji osiedla z API. |
 

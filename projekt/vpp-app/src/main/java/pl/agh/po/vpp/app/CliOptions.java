@@ -13,14 +13,17 @@ import java.time.format.DateTimeParseException;
  * @param outputFile plik wynikowy CSV
  * @param weather    źródło pogody
  * @param cacheDir   katalog cache prawdziwej pogody
+ * @param serve      true = uruchom serwer HTTP zamiast liczyć jedną dobę
+ * @param port       port serwera HTTP
  */
 public record CliOptions(LocalDate date, long seed, Path estateFile, Path outputFile,
-                         WeatherSource weather, Path cacheDir) {
+                         WeatherSource weather, Path cacheDir, boolean serve, int port) {
 
     public static final Path DEFAULT_ESTATE_FILE = Path.of("data", "estate.json");
     public static final long DEFAULT_SEED = 42L;
     public static final WeatherSource DEFAULT_WEATHER = WeatherSource.OPENMETEO;
     public static final Path DEFAULT_CACHE_DIR = Path.of("data", "weather-cache");
+    public static final int DEFAULT_PORT = 7070;
 
     public static final String USAGE = """
             Użycie: java -jar vpp-app.jar [opcje]
@@ -30,16 +33,21 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
               --seed LICZBA       ziarno danych syntetycznych: pogody (synthetic) i cen (domyślnie 42)
               --estate PLIK       plik osiedla (domyślnie data/estate.json)
               --out PLIK          plik wynikowy CSV (domyślnie wynik-<data>.csv)
+              --serve             uruchom serwer HTTP z API (zamiast liczyć jedną dobę)
+              --port NUMER        port serwera (domyślnie 7070)
               --help              ta pomoc""";
 
     public CliOptions {
         if (date == null || estateFile == null || outputFile == null || weather == null || cacheDir == null) {
             throw new IllegalArgumentException("Brak daty, plików, źródła pogody albo katalogu cache");
         }
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("Port musi być w zakresie 1–65535: " + port);
+        }
     }
 
     /**
-     * Wczytuje opcje z argumentów w postaci {@code --nazwa wartość}.
+     * Wczytuje opcje z argumentów w postaci {@code --nazwa wartość} (oraz flagi {@code --serve} bez wartości).
      *
      * @param today data przyjmowana, gdy brak {@code --date} (parametr, żeby testy nie zależały od zegara)
      * @throws IllegalArgumentException przy nieznanej opcji, brakującej albo błędnej wartości
@@ -51,9 +59,16 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         Path outputFile = null;
         WeatherSource weather = DEFAULT_WEATHER;
         Path cacheDir = DEFAULT_CACHE_DIR;
+        boolean serve = false;
+        int port = DEFAULT_PORT;
 
         for (int i = 0; i < args.length; i += 2) {
             String option = args[i];
+            if (option.equals("--serve")) {
+                serve = true;
+                i--; // flaga bez wartości: następna opcja zaczyna się od razu
+                continue;
+            }
             if (i + 1 >= args.length) {
                 throw new IllegalArgumentException("Brak wartości dla opcji " + option);
             }
@@ -65,6 +80,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
                 case "--out" -> outputFile = Path.of(value);
                 case "--weather" -> weather = WeatherSource.fromOption(value);
                 case "--cache-dir" -> cacheDir = Path.of(value);
+                case "--port" -> port = parsePort(value);
                 default -> throw new IllegalArgumentException("Nieznana opcja: " + option);
             }
         }
@@ -72,7 +88,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         if (outputFile == null) {
             outputFile = Path.of("wynik-" + date + ".csv");
         }
-        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir);
+        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port);
     }
 
     private static LocalDate parseDate(String value) {
@@ -80,6 +96,14 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
             return LocalDate.parse(value);
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Błędna data: " + value + " (oczekiwano RRRR-MM-DD)", e);
+        }
+    }
+
+    private static int parsePort(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Port musi być liczbą: " + value, e);
         }
     }
 

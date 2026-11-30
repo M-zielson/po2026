@@ -23,7 +23,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 |---|---|---|
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
 | M1 Szkielet end-to-end | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ zaimplementowane: PV, profile i bilans; bateria i wiatrak w M2 |
-| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu) |
+| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API) |
 | M3 Sterowanie i animacja | zmiana strategii, sterowanie magazynem, awarie, animowana scena | ⏳ |
 | M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ |
 
@@ -49,7 +49,7 @@ kontrakt w `vpp-domain`.
 | `vpp-domain` | rekordy przepływające między modułami (`EstateConfig`, `OperatorSettings`, `Timeline`, `Conditions`, `StepResult`, `AssetFlow`…) i interfejsy (`WeatherProvider`, `PriceProvider`, `SimulationListener`, `DispatchStrategy`…) | – |
 | `vpp-engine` | modele elementów osiedla, magazyn, strategie sterowania, pętla symulacji | `vpp-domain` |
 | `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii, wczytywanie osiedla, metryki, eksport CSV | `vpp-domain` |
-| `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP (REST, SSE, serwowanie frontendu) | wszystkie powyższe |
+| `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP z API (`WebServer`, Javalin); później SSE i serwowanie frontendu | wszystkie powyższe |
 | `vpp-frontend` *(planowany)* | panel operatora i scena 3D (Vite, React, TypeScript, Three.js) | API z `vpp-app` |
 
 Kontrakt `vpp-domain` zmieniamy tylko osobnym Pull Requestem, który zatwierdzają obaj autorzy.
@@ -307,6 +307,8 @@ java -jar vpp-app/target/vpp-app.jar --date 2026-06-21 --weather synthetic # bez
 | `--date RRRR-MM-DD` | dzień symulacji | dzisiaj |
 | `--weather ŹRÓDŁO` | `openmeteo` – prawdziwa pogoda przez cache; `synthetic` – pogoda z seeda | `openmeteo` |
 | `--cache-dir KATALOG` | katalog cache prawdziwej pogody | `data/weather-cache` |
+| `--serve` | uruchom serwer HTTP z API zamiast liczyć jedną dobę (patrz [Serwer i API](#serwer-i-api)) | |
+| `--port NUMER` | port serwera HTTP | `7070` |
 | `--seed LICZBA` | ziarno danych syntetycznych (cen oraz pogody przy `synthetic`); ten sam seed i dzień dają ten sam wynik | `42` |
 | `--estate PLIK` | plik opisu osiedla | `data/estate.json` |
 | `--out PLIK` | plik wynikowy CSV | `wynik-<data>.csv` |
@@ -365,6 +367,66 @@ wymaga `abs(balanceErrorKw * stepHours) < 1e-6 kWh`.
 
 Podział przeglądów: [M1 — podział prac](M1-implementation.md).
 
+## Serwer i API
+
+Serwer HTTP (`WebServer`, Javalin 7) udostępnia API dla panelu operatora i sceny 3D. Liczy dokładnie
+to samo co tryb konsolowy – oba korzystają z `SimulationService`.
+
+```bash
+cd projekt
+java -jar vpp-app/target/vpp-app.jar --serve              # http://localhost:7070
+java -jar vpp-app/target/vpp-app.jar --serve --port 8080
+```
+
+### `GET /api/estate`
+
+Opis osiedla z `data/estate.json` (nazwa, lokalizacja, elementy z pozycjami na makiecie 3D) –
+format jak w sekcji [Plik osiedla](#plik-osiedla-estatejson).
+
+### `POST /api/simulate`
+
+Liczy jedną dobę. Wymagana jest tylko data; pozostałe pola mają wartości domyślne.
+
+```json
+{
+  "date": "2025-06-21",
+  "weather": "openmeteo",
+  "seed": 42,
+  "strategy": "RULE_BASED",
+  "batteryMode": "AUTO",
+  "outages": [ { "assetId": "wind-1", "from": "14:00", "to": "18:00" } ],
+  "exportLimitKw": 50
+}
+```
+
+| Pole | Wartości | Domyślnie |
+|---|---|---|
+| `date` | `RRRR-MM-DD` | **wymagane** |
+| `weather` | `openmeteo` (prawdziwa pogoda przez cache), `synthetic` | `openmeteo` |
+| `seed` | liczba całkowita | `42` |
+| `strategy` | `RULE_BASED`, `PRICE_BASED` | `RULE_BASED` |
+| `batteryMode` | `AUTO`, `CHARGE_NOW`, `HOLD_FOR_EVENING` | `AUTO` |
+| `outages` | lista awarii `{assetId, from, to}` | brak |
+| `exportLimitKw` | limit eksportu [kW] | brak limitu |
+
+Odpowiedź: `{"result": SimulationResult, "metrics": DayMetrics}` – wszystkie kroki doby z mocą
+każdego elementu (`result.steps[].flows`) do wykresów i sceny oraz metryki do kart KPI
+(patrz [Metryki doby](#metryki-doby-kpi)). Czas w formacie ISO-8601 UTC, krok jako `PT15M`.
+Na dniu z cache odpowiedź trwa ok. 0,1 s (wymaganie z planu: poniżej 2 s – sprawdza to test).
+
+### Błędy
+
+Każdy błąd wraca jako JSON `{"error": "czytelny komunikat"}`:
+
+| Kod | Kiedy |
+|---|---|
+| `400` | zły JSON, brak daty, nieznana wartość lub pole, ujemny limit; ustawienia, których silnik jeszcze nie obsługuje (w M1: strategia inna niż regułowa, ręczny tryb magazynu, awarie, limit eksportu) |
+| `503` | brak pogody: bez internetu dla dnia spoza cache albo dzień dalej niż 15 dni naprzód |
+| `500` | błąd silnika (np. niezgodny bilans) albo konfiguracji – szczegóły w logu serwera |
+
+Testy integracyjne (`WebServerTest`) uruchamiają prawdziwy serwer na losowym porcie i wysyłają
+prawdziwe zapytania HTTP; prawdziwa pogoda pochodzi z dni zapisanych w repo, bez internetu.
+
 ## Diagramy UML
 
 Diagramy w PlantUML, w katalogu [`uml/`](uml/):
@@ -374,9 +436,11 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`01-przypadki-uzycia.puml`](uml/01-przypadki-uzycia.puml) | co może zrobić operator osiedla; Open-Meteo jako system zewnętrzny |
 | [`02-sekwencja-symulacja-dnia.puml`](uml/02-sekwencja-symulacja-dnia.puml) | przebieg symulacji jednej doby krok po kroku |
 | [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez symulację, do pliku CSV i podsumowania |
-| [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | pobranie prawdziwej pogody: wybór źródła, zapytanie HTTP, dopasowanie do kroków, błędy |
+| [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
+| [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami i metrykami, kody błędów |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
-| [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-data` i `vpp-app` |
+| [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
+| [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: przeglądarka, serwer, moduły, pliki danych i Open-Meteo |
 
 Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Graphviza).
 
@@ -391,7 +455,7 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | testy | JUnit 5, AssertJ, jqwik (testy właściwościowe) |
 | pokrycie testami | JaCoCo |
 | CI | GitHub Actions (`mvn -B verify`) |
-| *planowane:* serwer HTTP | Javalin (REST, SSE) |
+| serwer HTTP | Javalin 7 (REST; *planowane:* SSE) |
 | pogoda | Open-Meteo (Forecast i Historical Weather API), `java.net.http.HttpClient` |
 | *planowane:* frontend | Vite, React, TypeScript, Three.js, Apache ECharts |
 

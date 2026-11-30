@@ -4,18 +4,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pl.agh.po.vpp.data.EstateLoader;
 import pl.agh.po.vpp.data.export.CsvExporter;
-import pl.agh.po.vpp.data.metrics.MetricsCalculator;
-import pl.agh.po.vpp.data.price.SyntheticPriceProvider;
-import pl.agh.po.vpp.data.weather.CachingWeatherProvider;
-import pl.agh.po.vpp.data.weather.OpenMeteoWeatherProvider;
-import pl.agh.po.vpp.data.weather.SyntheticWeatherProvider;
 import pl.agh.po.vpp.domain.EstateConfig;
 import pl.agh.po.vpp.domain.InvalidEstateException;
-import pl.agh.po.vpp.domain.OperatorSettings;
 import pl.agh.po.vpp.domain.SimulationListener;
-import pl.agh.po.vpp.domain.SimulationResult;
 import pl.agh.po.vpp.domain.Timeline;
-import pl.agh.po.vpp.domain.WeatherProvider;
 import pl.agh.po.vpp.domain.WeatherUnavailableException;
 
 import java.io.PrintStream;
@@ -23,11 +15,15 @@ import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 /**
- * Tryb konsolowy: liczy jedną dobę osiedla (pogoda z Open-Meteo albo syntetyczna, ceny syntetyczne)
- * i zapisuje wyniki do CSV.
- * Uruchomienie: {@code java -jar vpp-app/target/vpp-app.jar --date 2026-11-13}; opcje w {@link CliOptions#USAGE}.
+ * Punkt wejścia aplikacji.
+ * <ul>
+ *   <li>tryb konsolowy (domyślny): liczy jedną dobę osiedla i zapisuje wyniki do CSV,</li>
+ *   <li>{@code --serve}: serwer HTTP z API dla panelu operatora ({@link WebServer}).</li>
+ * </ul>
+ * Opcje w {@link CliOptions#USAGE}.
  */
 public final class Main {
 
@@ -48,7 +44,7 @@ public final class Main {
     /**
      * Cały program bez {@code System.exit}, żeby dało się go przetestować.
      *
-     * @return kod wyjścia: 0 sukces, 1 błąd danych (osiedle, zapis pliku), 2 błędne argumenty,
+     * @return kod wyjścia: 0 sukces, 1 błąd danych (osiedle, zapis pliku, brak pogody), 2 błędne argumenty,
      *         3 błąd symulacji w silniku
      */
     static int run(String[] args, PrintStream out, PrintStream err) {
@@ -71,12 +67,25 @@ public final class Main {
             return EXIT_USAGE_ERROR;
         }
 
+        EstateConfig estate;
         try {
-            EstateConfig estate = new EstateLoader().load(options.estateFile());
+            estate = new EstateLoader().load(options.estateFile());
             log.info("Wczytano osiedle '{}' z {}", estate.name(), options.estateFile());
+        } catch (InvalidEstateException e) {
+            log.debug("Szczegóły błędu", e);
+            err.println("Błąd: " + e.getMessage());
+            return EXIT_DATA_ERROR;
+        }
 
+        SimulationService service = SimulationService.withOpenMeteo(estate, simulator, options.cacheDir());
+        return options.serve() ? serve(service, options, out, err) : simulateDay(service, options, out, err);
+    }
+
+    /** Tryb konsolowy: jedna doba, pasek postępu, metryki i plik CSV. */
+    private static int simulateDay(SimulationService service, CliOptions options, PrintStream out, PrintStream err) {
+        EstateConfig estate = service.estate();
+        try {
             Timeline timeline = Timeline.of(options.date(), estate.location().zone());
-            OperatorSettings settings = new OperatorSettings(null, null, List.of(), null, options.seed());
 
             out.printf("%s (%d elementów), %s, seed %d%n",
                     estate.name(), estate.assets().size(), options.date(), options.seed());
@@ -84,15 +93,13 @@ public final class Main {
             out.println("Pogoda: " + describe(options));
 
             List<SimulationListener> listeners = List.of(new ConsoleProgressListener(out, timeline.size()));
-            SimulationResult result = simulator.simulate(estate, timeline, settings,
-                    weatherProvider(options),
-                    new SyntheticPriceProvider(options.seed()),
-                    listeners);
+            SimulationResponse response = service.simulate(
+                    SimulationRequest.of(options.date(), options.weather(), options.seed()), listeners);
 
-            new CsvExporter().write(result, options.outputFile());
-            log.info("Zapisano {} kroków do {}", result.steps().size(), options.outputFile());
+            new CsvExporter().write(response.result(), options.outputFile());
+            log.info("Zapisano {} kroków do {}", response.result().steps().size(), options.outputFile());
 
-            out.println(ConsoleMetricsFormatter.format(new MetricsCalculator().calculate(result)));
+            out.println(ConsoleMetricsFormatter.format(response.metrics()));
             out.println("Zapisano: " + options.outputFile());
             return EXIT_OK;
         } catch (InvalidEstateException | UncheckedIOException e) {
@@ -116,12 +123,24 @@ public final class Main {
         }
     }
 
-    /** Pogoda wybrana opcją {@code --weather}: Open-Meteo zawsze przez cache w plikach (dekorator). */
-    static WeatherProvider weatherProvider(CliOptions options) {
-        return switch (options.weather()) {
-            case OPENMETEO -> new CachingWeatherProvider(new OpenMeteoWeatherProvider(), options.cacheDir());
-            case SYNTHETIC -> new SyntheticWeatherProvider(options.seed());
-        };
+    /** Tryb serwera: działa do zamknięcia programu (Ctrl+C). */
+    private static int serve(SimulationService service, CliOptions options, PrintStream out, PrintStream err) {
+        WebServer server;
+        try {
+            server = new WebServer(service).start(options.port());
+        } catch (RuntimeException e) {
+            log.debug("Szczegóły błędu startu serwera", e);
+            err.println("Błąd: nie udało się uruchomić serwera na porcie " + options.port() + ": " + e.getMessage());
+            return EXIT_DATA_ERROR;
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
+        out.println("Serwer VPP działa: http://localhost:" + server.port() + "/api/estate  (Ctrl+C kończy)");
+        try {
+            new CountDownLatch(1).await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return EXIT_OK;
     }
 
     private static String describe(CliOptions options) {

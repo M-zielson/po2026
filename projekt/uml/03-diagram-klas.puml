@@ -424,8 +424,39 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         outputFile : Path
         weather : WeatherSource
         cacheDir : Path
+        serve : boolean
+        port : int
         --
         + {static} parse(args : String[], today : LocalDate) : CliOptions
+    }
+    class SimulationService {
+        - estate : EstateConfig
+        - simulator : DaySimulator
+        - realWeather : WeatherProvider
+        + {static} withOpenMeteo(e : EstateConfig, s : DaySimulator, cacheDir : Path) : SimulationService
+        + simulate(r : SimulationRequest, listeners : List<SimulationListener>) : SimulationResponse
+    }
+    class SimulationRequest <<record>> {
+        date : LocalDate
+        weather : WeatherSource
+        seed : Long
+        strategy : StrategyType
+        batteryMode : BatteryMode
+        outages : List<AssetOutage>
+        exportLimitKw : Double
+        --
+        + operatorSettings() : OperatorSettings
+    }
+    class SimulationResponse <<record>> {
+        result : SimulationResult
+        metrics : DayMetrics
+    }
+    class WebServer <<final>> {
+        - service : SimulationService
+        + start(port : int) : WebServer
+        + stop()
+        GET /api/estate
+        POST /api/simulate
     }
     enum WeatherSource {
         OPENMETEO
@@ -454,17 +485,28 @@ EngineDaySimulator ..> EstateBuilder
 EngineDaySimulator ..> Simulation
 SimulationListener <|.. ConsoleProgressListener
 Main ..> CliOptions
-Main ..> DaySimulator
 Main ..> EstateLoader
-Main ..> SyntheticWeatherProvider : <<create>>
-Main ..> OpenMeteoWeatherProvider : <<create>>
-Main ..> CachingWeatherProvider : <<create>>
-CliOptions --> WeatherSource
-Main ..> SyntheticPriceProvider : <<create>>
+Main ..> SimulationService : <<create>>
+Main ..> WebServer : <<create>> (--serve)
 Main ..> CsvExporter
 Main ..> ConsoleProgressListener : <<create>>
-Main ..> MetricsCalculator
 Main ..> ConsoleMetricsFormatter
+CliOptions --> WeatherSource
+WebServer --> SimulationService
+WebServer ..> SimulationRequest : JSON
+WebServer ..> SimulationResponse : JSON
+SimulationService --> DaySimulator
+SimulationService --> WeatherProvider : realWeather
+SimulationService ..> CachingWeatherProvider : <<create>>
+SimulationService ..> OpenMeteoWeatherProvider : <<create>>
+SimulationService ..> SyntheticWeatherProvider : <<create>>
+SimulationService ..> SyntheticPriceProvider : <<create>>
+SimulationService ..> MetricsCalculator
+SimulationService ..> SimulationResponse : <<create>>
+SimulationRequest --> WeatherSource
+SimulationRequest ..> OperatorSettings : <<create>>
+SimulationResponse --> SimulationResult
+SimulationResponse --> DayMetrics
 ConsoleMetricsFormatter ..> DayMetrics
 DaySimulator ..> SimulationResult : <<create>>
 

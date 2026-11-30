@@ -1,5 +1,5 @@
 @startuml
-title Przepływ prądu na makiecie – odtwarzanie doby
+title Makieta w chwili doby – przepływ prądu, obiekty, słońce i odtwarzanie
 autonumber
 actor Operator
 participant "SimulationViews\n(useSimulationSession)" as App
@@ -10,6 +10,8 @@ participant "network.ts / flows.ts" as Flows
 participant EstateScene as Component
 participant "renderer.ts" as Scene
 participant "energyLayer.ts" as Energy
+participant "sky.ts" as Sky
+participant "assetLook.ts /\nassetLayer.ts" as Assets
 
 == Wspólny wynik doby (panel i makieta) ==
 App -> API : POST /api/simulate\n(dzień domyślny po otwarciu panelu\nalbo przycisk „Policz dobę” na makiecie)
@@ -22,6 +24,8 @@ note right of Flows
   największa moc na kablu w ciągu doby –
   skala jasności i liczby punktów
 end note
+View -> Assets : consumptionPeaks(steps)
+note right of Assets : największe zużycie obiektu w dobie –\nskala zapalania okien
 
 == Jedna chwila doby ==
 View -> Flows : cableFlows(network, steps[index])
@@ -33,13 +37,27 @@ note right of Flows
   bursztyn (import), fiolet (magazyn)
 end note
 Flows --> View : Map<idKabla, CableFlow>
-View -> Component : flows, maxKw
-Component -> Scene : setFlows(flows, maxKw)
+View -> Component : moment = krok, przepływy, maxKw, szczyty zużycia
+Component -> Scene : setMoment(moment)
+Scene -> Sky : sunPosition(czas kroku, szer., dł.)
+Sky --> Scene : wysokość i azymut słońca
+Scene -> Sky : skyLook(słońce)
+Sky --> Scene : kolor nieba, światło słońca i księżyca,\njasność dnia (daylight)
+Scene -> Scene : niebo, mgła, kierunek słońca i cienie
 Scene -> Energy : setFlows(flows, maxKw)
 Energy -> Energy : kolor i poświata rury,\nliczba i prędkość punktów
+Scene -> Assets : assetLooks(zasoby, krok, daylight, szczyty, maxKw)
+note right of Assets
+  panele: produkcja / moc szczytowa
+  okna: po zmroku, zużycie / szczyt doby
+  wirnik: produkcja / moc znamionowa
+  słupek: SoC / pojemność, przyłącze: gridKw
+end note
+Scene -> Assets : apply(wygląd)
 
 loop każda klatka (requestAnimationFrame, wstrzymane przy ukrytej karcie)
   Scene -> Energy : animate(dt)
+  Scene -> Assets : animate(dt): obrót wirnika,\npulsowanie pracującego magazynu
   Energy -> Energy : przesunięcie punktów\nw kierunku przepływu
   Scene -> Scene : EffectComposer: render + UnrealBloomPass
 end
@@ -50,7 +68,7 @@ loop co 1000 / prędkość ms
   Bar -> App : selectStep(nextStep(index))
   App -> View : index
   View -> Flows : cableFlows(network, steps[index])
-  View -> Component : flows
+  View -> Component : moment
   View -> View : „moc teraz” wybranego obiektu
 end
 Operator -> Bar : suwak

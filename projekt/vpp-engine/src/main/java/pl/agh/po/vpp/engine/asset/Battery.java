@@ -2,9 +2,10 @@ package pl.agh.po.vpp.engine.asset;
 
 import pl.agh.po.vpp.domain.AssetType;
 import pl.agh.po.vpp.domain.BatteryState;
+import pl.agh.po.vpp.domain.Storage;
 
 /** Magazyn o symetrycznej mocy i konfigurowalnym przedziale energii roboczej. */
-public final class Battery {
+public final class Battery implements Storage {
     private final String id;
     private final double capacityKwh;
     private final double ratedPowerKw;
@@ -12,6 +13,7 @@ public final class Battery {
     private final double maxKwh;
     private final double efficiency;
     private double socKwh;
+    private double equivalentFullCycles;
 
     public Battery(String id, double capacityKwh, double ratedPowerKw, double minKwh,
                    double maxKwh, double initialKwh, double roundTripEfficiency) {
@@ -43,4 +45,24 @@ public final class Battery {
     public AssetType type() { return AssetType.BATTERY; }
     public double ratedPowerKw() { return ratedPowerKw; }
     public BatteryState state() { return new BatteryState(socKwh, capacityKwh); }
+
+    public double equivalentFullCycles() { return equivalentFullCycles; }
+
+    @Override
+    public double apply(double requestedKw, double stepHours) {
+        if (!Double.isFinite(requestedKw) || !Double.isFinite(stepHours) || stepHours <= 0) {
+            throw new IllegalArgumentException("Moc musi być skończona, a czas skończony i dodatni");
+        }
+        double power = Math.clamp(requestedKw, -ratedPowerKw, ratedPowerKw);
+        double before = socKwh;
+        if (power >= 0) {
+            power = Math.min(power, (maxKwh - before) / stepHours / efficiency);
+            socKwh = Math.min(maxKwh, before + power * efficiency * stepHours);
+        } else {
+            power = -Math.min(-power, (before - minKwh) * efficiency / stepHours);
+            socKwh = Math.max(minKwh, before + power * stepHours / efficiency);
+        }
+        equivalentFullCycles += Math.abs(socKwh - before) / capacityKwh / 2;
+        return power;
+    }
 }

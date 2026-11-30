@@ -23,7 +23,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 |---|---|---|
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
 | M1 Szkielet end-to-end | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ zaimplementowane: PV, profile i bilans; bateria i wiatrak w M2 |
-| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API), panel operatora z wykresami i kartami KPI; czeka na podłączenie baterii i wiatraka w silniku (M2.3) i makietę 3D |
+| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API), panel operatora z wykresami i kartami KPI; magazyn i wiatrak ze sterowaniem regułowym w silniku; zostaje makieta 3D |
 | M3 Sterowanie i animacja | zmiana strategii, sterowanie magazynem, awarie, animowana scena | ⏳ |
 | M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ |
 
@@ -486,7 +486,7 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 
 ### Panel operatora
 
-![Panel operatora – doba 2025-06-21](docs/img/panel-operatora.png)
+![Panel operatora – doba 2025-06-21 z magazynem i wiatrakiem](docs/img/panel-operatora.png)
 
 - **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna) i strategia. Strategia cenowa
   jest widoczna, ale wyłączona do M3 – silnik obsługuje na razie tylko regułową. Po otwarciu panel
@@ -496,8 +496,9 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 - **Wykresy (Apache ECharts)**, oś czasu w czasie lokalnym osiedla (także 92 i 100 kroków w dni
   zmiany czasu), dokładne wartości w dymku po najechaniu myszą:
   1. *Moc osiedla* – produkcja, zużycie, import i eksport [kW],
-  2. *Magazyn energii* – stan naładowania [kWh] i moc ładowania/rozładowania [kW]. Dopóki silnik nie
-     podłączy baterii (etap M2.3), wykres pokazuje zera z krótką informacją,
+  2. *Magazyn energii* – stan naładowania [kWh] i moc ładowania/rozładowania [kW] (+ ładowanie,
+     − rozładowanie). Widać, jak magazyn ładuje się nadwyżką z południa i oddaje energię wieczorem;
+     w dobie, w której nie pracował, wykres ma krótką informację,
   3. *Cena energii i słońce* – cena [zł/kWh] i promieniowanie na panel [W/m²]; pokazuje, dlaczego
      produkcja i koszty wyglądają tak, a nie inaczej (np. szczyt ceny wieczorem, gdy słońca już nie ma).
 - Kolory wykresów dopasowują się do jasnego / ciemnego motywu systemu, wykresy – do szerokości okna.

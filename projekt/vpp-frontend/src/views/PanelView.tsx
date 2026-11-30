@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { batteryWasActive, toChartSeries } from '../chartData'
+import { batteryWasActive, type ChartSeries } from '../chartData'
 import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
 import { KpiCards } from '../components/KpiCards'
+import type { SimulationSession } from '../simulationSession'
 import type { EstateConfig, StrategyType, WeatherSource } from '../types'
-import { DEFAULT_REQUEST, type SimulationState } from '../useSimulation'
 
 /** Jasny / ciemny motyw strony – wykresy dobierają do niego kolory. */
 function usePrefersDark(): boolean {
@@ -20,16 +20,14 @@ function usePrefersDark(): boolean {
 }
 
 /** Panel operatora: wybór dnia, pogody i strategii, karty KPI i trzy wykresy doby. */
-export function PanelView({ estate, simulation }: { estate: EstateConfig; simulation: SimulationState }) {
-  const { response, loading, error, run } = simulation
-  const shown = response?.result
-  // Formularz startuje od dnia, który jest już policzony (np. po powrocie z widoku osiedla).
-  const [date, setDate] = useState(shown?.timeline.date ?? DEFAULT_REQUEST.date)
-  const [weather, setWeather] = useState<WeatherSource>(DEFAULT_REQUEST.weather ?? 'openmeteo')
-  const [strategy, setStrategy] = useState<StrategyType>(shown?.settings.strategy ?? 'RULE_BASED')
+export function PanelView({ estate, session, series }: {
+  estate: EstateConfig
+  session: SimulationSession
+  series: ChartSeries | null
+}) {
+  const { request, setRequest, response, loading, error, run } = session
+  const { date, weather, strategy } = request
   const colors = usePrefersDark() ? DARK : LIGHT
-
-  const series = useMemo(() => (response ? toChartSeries(response.result) : null), [response])
   const charts = useMemo(
     () =>
       series && {
@@ -48,22 +46,22 @@ export function PanelView({ estate, simulation }: { estate: EstateConfig; simula
         className="controls"
         onSubmit={(e) => {
           e.preventDefault()
-          void run({ date, weather, strategy })
+          void run(request)
         }}
       >
         <label>
-          Dzień <input type="date" value={date} required onChange={(e) => setDate(e.target.value)} />
+          Dzień <input type="date" value={date} required onChange={e => setRequest({ ...request, date: e.target.value })} />
         </label>
         <label>
           Pogoda{' '}
-          <select value={weather} onChange={(e) => setWeather(e.target.value as WeatherSource)}>
+          <select value={weather} onChange={e => setRequest({ ...request, weather: e.target.value as WeatherSource })}>
             <option value="openmeteo">prawdziwa (Open-Meteo)</option>
             <option value="synthetic">syntetyczna</option>
           </select>
         </label>
         <label>
           Strategia{' '}
-          <select value={strategy} onChange={(e) => setStrategy(e.target.value as StrategyType)}>
+          <select value={strategy} onChange={e => setRequest({ ...request, strategy: e.target.value as StrategyType })}>
             <option value="RULE_BASED">regułowa</option>
             <option value="PRICE_BASED" disabled>
               cenowa (od M3)

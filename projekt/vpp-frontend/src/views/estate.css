@@ -59,3 +59,5 @@
 .time-summary { grid-column: 1 / -1; margin: 0; font-size: .9rem; color: var(--muted); }
 .time-summary b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .time-bar { grid-template-columns: auto minmax(0, 1fr) auto; } .time-bar .speed { grid-column: 1 / -1; } }
+.run-day { padding: 8px 14px; border: 1px solid #16a34a; border-radius: 8px; background: #16a34a; color: #fff; font: inherit; cursor: pointer; white-space: nowrap; }
+.run-day:disabled { opacity: .6; cursor: progress; }

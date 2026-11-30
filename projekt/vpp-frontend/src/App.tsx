@@ -1,15 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ApiError, getEstate } from './api'
 import { hashFor, VIEWS, viewFromHash, type View } from './navigation'
 import type { EstateConfig } from './types'
-import { useSimulation } from './useSimulation'
 import { PanelView } from './views/PanelView'
+import { AssetReading } from './components/AssetReading'
+import { toChartSeries } from './chartData'
+import { useSimulationSession } from './simulationSession'
 
 // Widok osiedla (Three.js) ładowany osobno: panel otwiera się bez pobierania biblioteki 3D.
 const EstateView = lazy(() => import('./views/EstateView').then((module) => ({ default: module.EstateView })))
-
-/** Krok doby pokazywany na makiecie po otwarciu: 12:00, gdy najwięcej się dzieje. */
-const NOON_STEP = 48
 
 /** Aktualny widok z adresu (#/panel, #/osiedle); zmienia się razem z adresem. */
 function useHashView(): View {
@@ -34,19 +33,35 @@ function useEstate(): { estate: EstateConfig | null; error: string | null } {
   return { estate, error }
 }
 
+function SimulationViews({ estate, view }: { estate: EstateConfig; view: View }) {
+  const session = useSimulationSession(view === 'panel')
+  const [assetId, selectAsset] = useState<string | null>(estate.assets[0]?.id ?? null)
+  const { response, index } = session
+  const series = useMemo(() => response && toChartSeries(response.result), [response])
+  const step = response?.result.steps[index]
+  return <>
+    {/* Na makiecie kwadrans wybiera pasek czasu pod sceną – ten sam index sesji. */}
+    {view === 'panel' && response && step && series && <div className="controls">
+      <label>Kwadrans symulacji · {response.result.timeline.date}{' '}
+        <select value={index} onChange={event => session.selectStep(Number(event.target.value))}>
+          {series.labels.map((label, i) => <option key={i} value={i}>{label}</option>)}
+        </select>
+      </label>
+      <div>
+        <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
+      </div>
+    </div>}
+    {view === 'panel' ? <PanelView estate={estate} session={session} series={series} />
+      : <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
+          <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
+            session={session} labels={series?.labels ?? []} />
+        </Suspense>}
+  </>
+}
+
 export function App() {
   const view = useHashView()
   const { estate, error } = useEstate()
-  const simulation = useSimulation()
-  const [step, setStep] = useState(NOON_STEP)
-  const stepCount = simulation.response?.result.steps.length ?? 0
-
-  // Nowa doba może mieć mniej kroków (zmiana czasu) – wybrany krok nie może wyjść poza nią.
-  useEffect(() => {
-    if (stepCount > 0) {
-      setStep((current) => Math.min(current, stepCount - 1))
-    }
-  }, [stepCount])
 
   return (
     <div className="app">
@@ -64,12 +79,7 @@ export function App() {
       <main>
         {error && <p className="error">Nie udało się wczytać osiedla: {error}</p>}
         {!error && !estate && <p>Wczytywanie osiedla…</p>}
-        {estate && view === 'panel' && <PanelView estate={estate} simulation={simulation} />}
-        {estate && view === 'osiedle' && (
-          <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
-            <EstateView estate={estate} response={simulation.response} step={step} onStep={setStep} />
-          </Suspense>
-        )}
+        {estate && <SimulationViews estate={estate} view={view} />}
       </main>
     </div>
   )

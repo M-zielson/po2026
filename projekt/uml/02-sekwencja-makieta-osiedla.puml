@@ -4,13 +4,15 @@ autonumber
 actor Operator
 participant "App / api.ts" as App
 participant WebServer as API
+participant SimulationViews as Session
 participant EstateView as View
 participant EstateScene as Component
 participant "renderer.ts / Three.js" as Scene
 participant "models.ts / layout.ts" as Models
 App -> API : GET /api/estate
 API --> App : EstateConfig
-App -> View : estate
+App -> Session : estate, zakładka
+Session -> View : estate, selectedId, wybrany krok (opcjonalny)
 View -> Component : estate, selectedId, onSelect
 Component -> Scene : createEstateScene(host, estate, onSelect)
 Scene -> Models : estateBounds(assets), assetModel(asset)
@@ -21,7 +23,9 @@ Scene -> Scene : aktualizacja kamery i render
 Operator -> Scene : kliknięcie bryły
 Scene -> Scene : Raycaster, odczyt assetId
 Scene -> View : onSelect(assetId)
-View -> View : parametry wybranego obiektu
+View -> Session : selectAsset(assetId)
+Session -> View : selectedId, ten sam krok
+View -> View : parametry obiektu i moc z flows[assetId]
 View -> Component : selectedId
 Component -> Scene : select(selectedId)
 Scene -> Scene : ramka zaznaczenia i render
@@ -29,4 +33,5 @@ Operator -> App : zmiana zakładki
 Component -> Scene : dispose()
 Scene -> Models : disposeObjects(scene)
 Scene -> Scene : zwolnienie kontrolera, cieni i renderera
+note over Session : Wynik, kwadrans i wybór obiektu pozostają dostępne w panelu.
 @enduml

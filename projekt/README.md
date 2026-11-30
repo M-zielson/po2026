@@ -453,8 +453,8 @@ vpp-frontend/
 ├── package.json      zależności z dokładnymi wersjami (+ package-lock.json)
 ├── vite.config.ts    w trybie dev przekierowanie /api → http://localhost:7070
 └── src/
-    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla, wspólny wynik doby i wybrany krok
-    ├── useSimulation.ts      stan symulacji (wynik, ładowanie, błąd, run) – jeden dla panelu i makiety
+    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla; SimulationViews: kwadrans i obiekt dla obu widoków
+    ├── simulationSession.ts  wspólna sesja: wynik doby, wybrany kwadrans, formularz, run() (reduktor + hook)
     ├── navigation.ts         widok z adresu (#/panel, #/osiedle)
     ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
@@ -462,6 +462,7 @@ vpp-frontend/
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
     ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki)
     ├── components/
+    │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
     │   └── KpiCards.tsx      karty KPI
     ├── scene/
@@ -503,8 +504,10 @@ geometrie, materiały, cienie, kontroler, poświata i renderer.
 
 ![Widok osiedla – przepływ prądu w południe 2025-06-21](docs/img/widok-osiedla.png)
 
-Makieta pokazuje ten sam wynik doby co panel operatora (jeden stan w `App`, więc zmiana dnia
-w panelu od razu zmienia makietę). Scena jest ciemna („dyspozytornia”), żeby świecące kable
+Makieta pokazuje ten sam wynik doby, kwadrans i obiekt co panel operatora (wspólna sesja
+z `simulationSession.ts`, więc zmiana dnia w panelu od razu zmienia makietę, a pasek czasu
+zmienia kwadrans także w panelu). Po bezpośrednim otwarciu `#/osiedle` przycisk
+„Policz dobę” liczy dzień z formularza panelu. Scena jest ciemna („dyspozytornia”), żeby świecące kable
 były dobrze widoczne.
 
 - **Kable.** Wszystkie obiekty łączy magistrala biegnąca najszerszą „ulicą” osiedla. Do każdego
@@ -552,6 +555,9 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   od razu liczy dzień 2025-06-21 (zapisany w repo, więc działa bez internetu).
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
+- Wybierz kwadrans i obiekt, aby odczytać jego produkcję i pobór. Panel i makieta zachowują
+  ten sam wynik, czas i obiekt przy przełączaniu zakładek. Po przeliczeniu doby czas wraca
+  do pierwszego kwadransa. Odświeżenie strony rozpoczyna nową sesję.
 - **Wykresy (Apache ECharts)**, oś czasu w czasie lokalnym osiedla (także 92 i 100 kroków w dni
   zmiany czasu), dokładne wartości w dymku po najechaniu myszą:
   1. *Moc osiedla* – produkcja, zużycie, import i eksport [kW],

@@ -2,7 +2,7 @@
 title Przepływ prądu na makiecie – odtwarzanie doby
 autonumber
 actor Operator
-participant "App\n(useSimulation)" as App
+participant "SimulationViews\n(useSimulationSession)" as App
 participant WebServer as API
 participant EstateView as View
 participant TimeBar as Bar
@@ -12,9 +12,9 @@ participant "renderer.ts" as Scene
 participant "energyLayer.ts" as Energy
 
 == Wspólny wynik doby (panel i makieta) ==
-App -> API : POST /api/simulate (domyślny dzień)
+App -> API : POST /api/simulate\n(dzień domyślny po otwarciu panelu\nalbo przycisk „Policz dobę” na makiecie)
 API --> App : SimulationResponse (kroki, AssetFlow)
-App -> View : estate, response, step
+App -> View : estate, wynik, kwadrans (index), assetId,\netykiety kwadransów z wykresów
 View -> Flows : buildNetwork(assets)
 Flows --> View : magistrala + odgałęzienie do każdego obiektu
 View -> Flows : dayMaxKw(network, steps)
@@ -24,7 +24,7 @@ note right of Flows
 end note
 
 == Jedna chwila doby ==
-View -> Flows : cableFlows(network, steps[step])
+View -> Flows : cableFlows(network, steps[index])
 note right of Flows
   odgałęzienie: produkcja − zużycie obiektu
   odcinek magistrali: suma wstrzyknięć
@@ -47,16 +47,17 @@ end
 == Odtwarzanie ==
 Operator -> Bar : ▶ (prędkość 1× / 4× / 16×)
 loop co 1000 / prędkość ms
-  Bar -> App : onStep(nextStep(step))
-  App -> View : step
-  View -> Flows : cableFlows(network, steps[step])
+  Bar -> App : selectStep(nextStep(index))
+  App -> View : index
+  View -> Flows : cableFlows(network, steps[index])
   View -> Component : flows
   View -> View : „moc teraz” wybranego obiektu
 end
 Operator -> Bar : suwak
-Bar -> App : onStep(wybrany krok)
+Bar -> App : selectStep(wybrany kwadrans)
 
 Operator -> App : zmiana zakładki
+note over App : wynik, kwadrans i obiekt zostają –\npanel pokazuje tę samą chwilę
 Component -> Scene : dispose()
 Scene -> Energy : dispose()
 Scene -> Scene : zatrzymanie pętli,\nzwolnienie bloom, composer i renderera

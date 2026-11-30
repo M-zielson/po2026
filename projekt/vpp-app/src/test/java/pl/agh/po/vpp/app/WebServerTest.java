@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import pl.agh.po.vpp.data.EstateLoader;
 import pl.agh.po.vpp.data.weather.CachingWeatherProvider;
 import pl.agh.po.vpp.domain.EstateConfig;
@@ -16,6 +18,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -136,6 +140,34 @@ class WebServerTest {
     }
 
     @Test
+    void bilansKazdegoKrokuObejmujeZasobyMakiety() throws Exception {
+        startWithEngine();
+        JsonNode assets = body(get("/api/estate")).required("assets");
+        var ids = new ArrayList<String>();
+        for (JsonNode asset : assets) {
+            ids.add(asset.required("id").asText());
+        }
+        JsonNode response = body(post("/api/simulate", """
+                {"date":"2025-06-21","weather":"openmeteo","seed":42}"""));
+        JsonNode steps = response.required("result").required("steps");
+        assertThat(steps).hasSize(96);
+        for (JsonNode step : steps) {
+            var flowIds = new ArrayList<String>();
+            for (JsonNode flow : step.required("flows")) {
+                flowIds.add(flow.required("assetId").asText());
+            }
+            assertThat(flowIds).as("zasoby w %s", step.get("time"))
+                    .containsExactlyInAnyOrderElementsOf(ids);
+            double supply = step.required("productionKw").asDouble() + step.required("gridKw").asDouble();
+            double demand = step.required("consumptionKw").asDouble() + step.required("batteryKw").asDouble();
+            assertThat(supply).as("bilans kW w %s", step.get("time")).isCloseTo(demand, within(1e-6));
+        }
+        assertThat(steps.get(0).required("batteryKw").asDouble()).as("rozładowanie o północy").isNegative();
+        assertThat(steps).extracting(step -> step.required("batterySocKwh").asDouble())
+                .as("zapisana doba osiąga obie granice magazynu 200 kWh").contains(0.0, 200.0);
+    }
+
+    @Test
     void metrykiWOdpowiedzi() throws Exception {
         startWithEngine();
 
@@ -143,27 +175,45 @@ class WebServerTest {
                 {"date": "2025-06-21", "weather": "openmeteo"}"""));
         JsonNode metrics = response.get("metrics");
         double producedKwh = 0;
+        double consumedKwh = 0;
+        double importedKwh = 0;
+        double exportedKwh = 0;
+        double chargedKwh = 0;
+        double dischargedKwh = 0;
         for (JsonNode step : response.get("result").get("steps")) {
-            double hours = java.time.Duration.parse(step.get("step").asText()).toSeconds() / 3600.0;
+            double hours = Duration.parse(step.get("step").asText()).toSeconds() / 3600.0;
             producedKwh += step.get("productionKw").asDouble() * hours;
+            consumedKwh += step.required("consumptionKw").asDouble() * hours;
+            double gridKwh = step.required("gridKw").asDouble() * hours;
+            importedKwh += Math.max(0, gridKwh);
+            exportedKwh += Math.max(0, -gridKwh);
+            double batteryKwh = step.required("batteryKw").asDouble() * hours;
+            chargedKwh += Math.max(0, batteryKwh);
+            dischargedKwh += Math.max(0, -batteryKwh);
         }
         // Zapisana pogoda: turbina zwiększa produkcję ponad wcześniejsze 1460.4 kWh z PV.
         assertThat(producedKwh).isGreaterThan(1460.4);
         assertThat(metrics.get("productionKwh").asDouble()).isCloseTo(producedKwh, within(1e-6));
+        assertThat(metrics.required("consumptionKwh").asDouble()).isCloseTo(consumedKwh, within(1e-6));
+        assertThat(metrics.required("importKwh").asDouble()).isCloseTo(importedKwh, within(1e-6));
+        assertThat(metrics.required("exportKwh").asDouble()).isCloseTo(exportedKwh, within(1e-6));
+        assertThat(metrics.required("batteryChargeKwh").asDouble()).isCloseTo(chargedKwh, within(1e-6));
+        assertThat(metrics.required("batteryDischargeKwh").asDouble()).isCloseTo(dischargedKwh, within(1e-6));
         assertThat(metrics.get("consumptionKwh").asDouble()).isCloseTo(1387.9, within(0.1));
         assertThat(metrics.get("selfSufficiency").asDouble()).isBetween(0.0, 1.0);
         assertThat(metrics.has("netCostPln")).isTrue();
     }
 
-    @Test
-    void minimalneZapytanieZPogodaSyntetyczna() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"2026-03-29, 92", "2026-10-25, 100"})
+    void dobaZmianyCzasuZPogodaSyntetyczna(String date, int count) throws Exception {
         startWithEngine();
 
         HttpResponse<String> response = post("/api/simulate", """
-                {"date": "2026-03-29", "weather": "synthetic"}""");
+                {"date": "%s", "weather": "synthetic"}""".formatted(date));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(body(response).get("result").get("steps")).hasSize(92);
+        assertThat(body(response).get("result").get("steps")).hasSize(count);
     }
 
     @Test

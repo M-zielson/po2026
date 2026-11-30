@@ -28,17 +28,22 @@ alt brak pogody (bez internetu i spoza cache, za daleka przyszłość)
     Server --> Browser : 503 {"error": "Brak pogody dla ..."}
 end
 Weather --> Engine : List<Weather>
-alt ustawienia, których silnik nie obsługuje (np. strategia cenowa w M1)
+alt ustawienia, których silnik nie obsługuje (np. strategia cenowa w M2)
     Engine --> Service : IllegalArgumentException
     Service --> Server : IllegalArgumentException
-    Server --> Browser : 400 {"error": "M1 nie obsługuje jeszcze ..."}
+    Server --> Browser : 400 {"error": "Silnik nie obsługuje jeszcze ..."}
 else błąd wewnątrz silnika (np. niezgodny bilans)
     Engine --> Service : IllegalStateException
     Service --> Server : IllegalStateException
     Server --> Browser : 500 {"error": "Błąd symulacji: ..."}
 end
-Engine --> Service : SimulationResult (96 kroków, moc każdego elementu)
+Engine --> Service : SimulationResult (92, 96 lub 100 kwadransów)\nprzepływy obiektów oznaczone assetId z /api/estate
 Service -> Metrics : calculate(result)
+note right of Metrics
+  Energia w kWh = suma mocy × czas kroku w godzinach.
+  Import i eksport oraz ładowanie i rozładowanie
+  są sumowane oddzielnie.
+end note
 Metrics --> Service : DayMetrics
 Service --> Server : SimulationResponse(result, metrics)
 Server --> Browser : 200 JSON (w testach ok. 0,1 s, wymaganie: < 2 s)

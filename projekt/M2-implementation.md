@@ -12,7 +12,7 @@ Po M1 konsola potrafi policzyć dobę osiedla. W M2 nadwyżka produkcji może na
 | 2.4 · Pogoda | B · dane | Open-Meteo, cache i wybór pogody w CLI są już na `main`. Przy odbiorze sprawdzić scenariusz offline i zmianę czasu. |
 | 2.5 · API i KPI | B · aplikacja | `MetricsCalculator` jest na `main`. Endpointy i WebServer są już na `main`. Odbiór pełnego M2 obejmie symulację z baterią i turbiną. |
 | 2.6 · Panel | B · frontend | Szkielet, klient API i routing scalone w #21. Karty KPI i wykresy ECharts dodano w #24, a dokumentację panelu z magazynem i turbiną w #25. |
-| 2.7 · Makieta | A · scena | Bieżący PR. Statyczna scena korzysta z klienta i routingu #21 oraz konfiguracji osiedla z API. |
+| 2.7 · Makieta | A · scena | Scalone w #26. Statyczna makieta pobiera położenie i parametry obiektów z API. |
 
 ## Jak rozliczamy energię w M2.1
 
@@ -122,3 +122,16 @@ Zależność — M2.6. **Kryterium odbioru** — wszystkie elementy estate.json 
 ## Odbiór całego M2
 
 Uruchomić symulację dla osiedla z baterią i turbiną. Sprawdzić nocny deficyt, nadwyżkę PV i osiągnięcie granicy SoC. Dla każdego kroku produkcja plus wymiana z siecią musi odpowiadać poborowi plus rzeczywistej mocy baterii. Porównać energię w podsumowaniu API z sumą mocy pomnożonych przez czasy kroków. Na panelu i makiecie wskazać ten sam zasób z `estate.json`. Wykonać odbiór również na zapisanej dobie pogodowej bez dostępu do sieci.
+
+### Wynik odbioru API
+
+Dla 21 czerwca 2025 r., pogody Open-Meteo z repozytorium i seeda 42 API zwraca 96 kwadransów.
+Produkcja wyniosła 1477,77 kWh, zużycie 1387,87 kWh, import 505,15 kWh, a eksport 668,81 kWh.
+Magazyn przyjął 211,15 kWh i oddał 284,90 kWh. Zaczynał dobę częściowo naładowany i osiągnął oba krańce zakresu 0–200 kWh.
+
+`WebServerTest` uruchamia serwer z zapisanymi danymi pogodowymi i odłączonym zewnętrznym dostawcą.
+W każdym kroku porównuje bilans mocy i identyfikatory przepływów z listą obiektów używaną przez makietę.
+Sześć sum energii dobowej przelicza z mocy i długości kroku. Dodatkowe przypadki z pogodą syntetyczną obejmują 92 i 100 kwadransów przy zmianie czasu.
+
+Do domknięcia M2.6 pozostaje współdzielenie wyniku i wybranego kroku między widokami.
+Obecnie wynik należy do komponentu panelu. Po powrocie z makiety panel ponownie oblicza domyślną dobę.

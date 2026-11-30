@@ -322,12 +322,18 @@ dla dnia spoza cache), `2` błędne argumenty,
 Logi (SLF4J + Logback) trafiają na standardowe wyjście błędów, wyniki na standardowe wyjście.
 
 `EngineDaySimulator` składa osiedle przez `EstateBuilder` i uruchamia `Simulation`.
-M1 liczy profile budynków oraz PV z korektą temperatury i ograniczeniem mocy.
-Wiatrak i bateria mają jawnie zerowe przepływy; `batteryKw` i `batterySocKwh` wynoszą 0.
-Sieć pokrywa różnicę poboru i produkcji, bez ograniczenia mocy przyłącza.
-Strategie inne niż domyślna, ręczne tryby baterii, awarie i limit eksportu są odrzucane
-jako nieobsługiwane w M1. Pogoda i ceny nadal są syntetyczne; silnik używa wyłącznie
-interfejsów providerów, przygotowanych na przyszłe API pogodowe.
+Silnik M2.3 liczy budynki, PV, turbiny wiatrowe i pojedynczy magazyn energii.
+Strategia regułowa kieruje nadwyżki do magazynu, a deficyt pokrywa jego rozładowaniem.
+Po ograniczeniu mocy i energii przez baterię wyznaczana jest wymiana z siecią.
+Moc baterii jest dodatnia przy ładowaniu, ujemna przy rozładowaniu.
+Początkowy SoC wynosi 50% pojemności, zakres roboczy 0–100%, sprawność cyklu 90%.
+Stan początkowy i sprawność można przekazać do EstateBuilder przez BatteryConfiguration.
+Każdy przebieg Simulation.run przywraca początkowy SoC i zeruje licznik cykli.
+Zdarzenia pełnego i pustego magazynu pojawiają się przy przejściu do granicy fizycznej,
+ze znacznikiem czasu początku kroku, po onStep.
+Osiedle bez magazynu nadal bilansuje się przez GRID. Wymiana z siecią jest nieograniczona.
+Ręczne tryby, strategia cenowa, awarie i limit eksportu wymagają kolejnych etapów.
+Pogoda pochodzi z wybranego providera syntetycznego lub Open-Meteo z cache.
 
 ### Model poboru M1
 

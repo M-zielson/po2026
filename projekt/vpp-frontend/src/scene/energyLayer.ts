@@ -55,7 +55,11 @@ function toPath(points: Point[]): THREE.CurvePath<THREE.Vector3> {
   return path
 }
 
-export function createEnergyLayer(network: CableNetwork): EnergyLayer {
+/**
+ * @param random źródło losowej fazy startowej punktów (żeby kable nie migały równo);
+ *               testy podają stałą wartość, bo punkt blisko końca kabla przeskakuje na początek
+ */
+export function createEnergyLayer(network: CableNetwork, random: () => number = Math.random): EnergyLayer {
   const group = new THREE.Group()
   group.name = 'energia'
   const dotGeometry = new THREE.SphereGeometry(DOT_RADIUS, 10, 8)
@@ -84,7 +88,7 @@ export function createEnergyLayer(network: CableNetwork): EnergyLayer {
     dots.count = 0
     dots.frustumCulled = false
     group.add(tube, dots)
-    return { id, path, length, tube, dots, look: idle, direction: 0, phase: Math.random() }
+    return { id, path, length, tube, dots, look: idle, direction: 0, phase: random() }
   })
   const byId = new Map(cables.map((c) => [c.id, c]))
 

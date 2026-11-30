@@ -43,8 +43,11 @@ describe('warstwa energii makiety', () => {
   })
 
   it('punkty płyną w kierunku przepływu', () => {
-    const toTrunk = createEnergyLayer(NETWORK)
-    const fromTrunk = createEnergyLayer(NETWORK)
+    // stała faza 0,5: punkt jest w połowie kabla, więc w 0,05 s nie dobiegnie do końca
+    // i nie przeskoczy na początek (z losową fazą test czasem widział ruch „wstecz”)
+    const middle = () => 0.5
+    const toTrunk = createEnergyLayer(NETWORK, middle)
+    const fromTrunk = createEnergyLayer(NETWORK, middle)
     toTrunk.setFlows(new Map([['spur-a', flowing(1)]]), 50)
     fromTrunk.setFlows(new Map([['spur-a', flowing(-1)]]), 50)
     const startA = firstDot(toTrunk, 'spur-a').z

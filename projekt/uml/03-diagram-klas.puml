@@ -199,6 +199,14 @@ package "vpp-domain (pl.agh.po.vpp.domain)" {
     }
 }
 package "vpp-engine (pl.agh.po.vpp.engine)" {
+    class BatteryConfiguration <<record>> {
+        initialSocFraction : double
+        roundTripEfficiency : double
+    }
+    class RuleBasedStrategy {
+        - maxPowerKw : double
+        + decide(netKw : double, state : BatteryState, c : Conditions) : Dispatch
+    }
     class EstateBuilder {
         + build(estate : EstateConfig) : VirtualPowerPlant
     }
@@ -211,6 +219,9 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
         - buildings : List<AbstractLoad>
         - gridId : String
         - inactiveFlows : List<AssetFlow>
+        - generators : List<PowerSource>
+        + batteryState() : BatteryState
+        + reset()
         + step(c : Conditions, stepHours : double) : StepResult
     }
     class EnergyBalanceValidator {
@@ -222,6 +233,7 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
             + ratedPowerKw() : double
             + apply(requestedKw : double, stepHours : double) : double
             + equivalentFullCycles() : double
+            + reset()
         }
         abstract class AbstractLoad {
             - zone : ZoneId
@@ -287,6 +299,14 @@ AbstractGenerator <|-- SolarPanel
 AbstractGenerator <|-- WindTurbine
 WindTurbine --> WindThresholds
 AbstractGenerator --> AssetState
+DispatchStrategy <|.. RuleBasedStrategy
+EstateBuilder --> BatteryConfiguration
+EstateBuilder ..> Battery : <<create>>
+EstateBuilder ..> WindTurbine : <<create>>
+EstateBuilder ..> RuleBasedStrategy : <<create>>
+VirtualPowerPlant *-- "0..1" Battery
+VirtualPowerPlant --> DispatchStrategy
+VirtualPowerPlant *-- "0..*" PowerSource
 EstateBuilder ..> EstateConfig
 EstateBuilder ..> VirtualPowerPlant : <<create>>
 Simulation --> VirtualPowerPlant
@@ -521,8 +541,8 @@ ConsoleMetricsFormatter ..> DayMetrics
 DaySimulator ..> SimulationResult : <<create>>
 
 note bottom of EngineDaySimulator
-  Adapter silnika M1: budynki, PV i GRID.
-  Wiatrak i bateria nieaktywne do M2.
+  Adapter silnika M2: budynki, PV, wiatrak,
+  bateria, strategia regułowa i GRID.
 end note
 
 note bottom of SyntheticPriceProvider

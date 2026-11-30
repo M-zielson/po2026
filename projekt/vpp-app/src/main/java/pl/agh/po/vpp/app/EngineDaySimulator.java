@@ -5,7 +5,7 @@ import pl.agh.po.vpp.engine.EstateBuilder;
 import pl.agh.po.vpp.engine.Simulation;
 import java.util.List;
 
-/** Adapter rzeczywistego silnika M1 do istniejącej aplikacji. */
+/** Adapter rzeczywistego silnika M2 do istniejącej aplikacji. */
 public final class EngineDaySimulator implements DaySimulator {
     @Override
     public SimulationResult simulate(EstateConfig estate, Timeline timeline, OperatorSettings settings,

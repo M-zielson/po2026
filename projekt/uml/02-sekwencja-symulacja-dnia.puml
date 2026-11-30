@@ -1,5 +1,5 @@
 @startuml
-title Symulacja doby M1 przez interfejsy domain
+title Symulacja doby M2 przez interfejsy domain
 autonumber
 participant Klient
 participant Simulation as Sim
@@ -18,11 +18,17 @@ note right of Sim
 Błąd danych przerywa przebieg przed onStep.
 Silnik nie zależy od vpp-data ani vpp-app.
 end note
+Sim -> VPP : reset() — początkowy SoC i cykle
 loop timeline.steps(): zwykle 96, DST 92/100 kroków
     Sim -> Sim : Conditions(time, weather[i], prices[i])
+    Sim -> VPP : batteryState() — stan przed krokiem
     Sim -> VPP : step(conditions, timeline.stepHours())
     VPP --> Sim : zwalidowany StepResult
     Sim -> Listener : onStep(step)
+    Sim -> VPP : batteryState() — stan po kroku
+    opt przejście do pełnego lub pustego magazynu
+        Sim -> Listener : onBatteryFull(time) / onBatteryEmpty(time)
+    end
 end
 Sim -> Sim : SimulationResult(timeline, settings, steps)
 Sim -> Listener : onFinished(result)
@@ -30,6 +36,6 @@ Sim --> Klient : SimulationResult
 note right of Listener
 onFinished raz po udanej dobie.
 Wyjątek słuchacza przerywa przebieg.
-Zdarzenia magazynu dopiero w M2.
+Zdarzenia magazynu tylko przy przejściu do granicy.
 end note
 @enduml

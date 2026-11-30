@@ -89,7 +89,7 @@ public final class Main {
 
             out.printf("%s (%d elementów), %s, seed %d%n",
                     estate.name(), estate.assets().size(), options.date(), options.seed());
-            out.println("Silnik M1: profile budynków i PV; wiatrak i magazyn energii nieaktywne do M2.");
+            out.println("Silnik M2: budynki, PV, wiatrak i magazyn ze sterowaniem regułowym.");
             out.println("Pogoda: " + describe(options));
 
             List<SimulationListener> listeners = List.of(new ConsoleProgressListener(out, timeline.size()));

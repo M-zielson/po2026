@@ -13,20 +13,19 @@ class EstateBuilderTest {
     }
 
     @Test
-    void wszystkieTypyWspolneIdIZeroweZasobyM2() {
+    void wszystkieTypyWspolneIdIPracujaceZasobyM2() {
         var estate = new EstateConfig("test", location, List.of(
                 asset("b", AssetType.APARTMENT_BLOCK, 30, 40), asset("h", AssetType.HOUSE, 5, 1),
                 asset("s", AssetType.SCHOOL, 20, 0), asset("w", AssetType.WIND_TURBINE, 0, 0),
                 asset("bat", AssetType.BATTERY, 0, 0), asset("g", AssetType.GRID, 0, 0)));
         var t = Instant.parse("2026-11-13T08:00:00Z");
         var step = new EstateBuilder().build(estate).step(new Conditions(t, new Weather(t, 1000, 12, 25, 0), 1), 1);
-        assertThat(step.productionKw()).isEqualTo(55);
+        assertThat(step.productionKw()).isEqualTo(60);
         assertThat(step.flows()).extracting(AssetFlow::assetId).containsExactlyInAnyOrder("b", "h", "s", "w", "bat", "g");
         assertThat(step.flowOf("s").orElseThrow().consumptionKw()).isEqualTo(10);
-        for (var id : List.of("w", "bat")) {
-            assertThat(step.flowOf(id).orElseThrow().productionKw()).isZero();
-            assertThat(step.flowOf(id).orElseThrow().consumptionKw()).isZero();
-        }
+        assertThat(step.flowOf("w").orElseThrow().productionKw()).isEqualTo(5);
+        assertThat(step.flowOf("bat").orElseThrow().consumptionKw()).isPositive();
+        assertThat(step.batterySocKwh()).isGreaterThan(5);
         EnergyBalanceValidator.validate(step);
     }
 

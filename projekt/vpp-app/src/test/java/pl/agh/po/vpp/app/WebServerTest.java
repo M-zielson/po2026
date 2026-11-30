@@ -139,11 +139,17 @@ class WebServerTest {
     void metrykiWOdpowiedzi() throws Exception {
         startWithEngine();
 
-        JsonNode metrics = body(post("/api/simulate", """
-                {"date": "2025-06-21", "weather": "openmeteo"}""")).get("metrics");
-
-        // ten sam dzień i seed co w trybie konsolowym: produkcja 1460.4 kWh, zużycie 1387.9 kWh
-        assertThat(metrics.get("productionKwh").asDouble()).isCloseTo(1460.4, within(0.1));
+        JsonNode response = body(post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "openmeteo"}"""));
+        JsonNode metrics = response.get("metrics");
+        double producedKwh = 0;
+        for (JsonNode step : response.get("result").get("steps")) {
+            double hours = java.time.Duration.parse(step.get("step").asText()).toSeconds() / 3600.0;
+            producedKwh += step.get("productionKw").asDouble() * hours;
+        }
+        // Zapisana pogoda: turbina zwiększa produkcję ponad wcześniejsze 1460.4 kWh z PV.
+        assertThat(producedKwh).isGreaterThan(1460.4);
+        assertThat(metrics.get("productionKwh").asDouble()).isCloseTo(producedKwh, within(1e-6));
         assertThat(metrics.get("consumptionKwh").asDouble()).isCloseTo(1387.9, within(0.1));
         assertThat(metrics.get("selfSufficiency").asDouble()).isBetween(0.0, 1.0);
         assertThat(metrics.has("netCostPln")).isTrue();

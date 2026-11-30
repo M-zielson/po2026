@@ -12,6 +12,7 @@ public final class Battery implements Storage {
     private final double minKwh;
     private final double maxKwh;
     private final double efficiency;
+    private final double initialKwh;
     private double socKwh;
     private double equivalentFullCycles;
 
@@ -37,6 +38,7 @@ public final class Battery implements Storage {
         this.ratedPowerKw = ratedPowerKw;
         this.minKwh = minKwh;
         this.maxKwh = maxKwh;
+        this.initialKwh = initialKwh;
         this.socKwh = initialKwh;
         this.efficiency = Math.sqrt(roundTripEfficiency);
     }
@@ -47,6 +49,12 @@ public final class Battery implements Storage {
     public BatteryState state() { return new BatteryState(socKwh, capacityKwh); }
 
     public double equivalentFullCycles() { return equivalentFullCycles; }
+
+    /** Przywraca warunki początkowe przed ponowną symulacją doby. */
+    public void reset() {
+        socKwh = initialKwh;
+        equivalentFullCycles = 0;
+    }
 
     @Override
     public double apply(double requestedKw, double stepHours) {

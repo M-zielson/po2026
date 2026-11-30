@@ -1,9 +1,12 @@
 @startuml
-title Krok bilansu M1 bez baterii
+title Krok bilansu M2 ze sterowaniem regułowym
 participant Klient
 participant VirtualPowerPlant as VPP
 participant AbstractLoad as Load
 participant SolarPanel as PV
+participant WindTurbine as Wind
+participant DispatchStrategy as Strategy
+participant Battery
 participant EnergyBalanceValidator as Validator
 Klient -> VPP : step(conditions, stepHours)
 loop każdy budynek
@@ -17,8 +20,19 @@ loop każdy budynek
     Load --> VPP : produkcja
     VPP -> VPP : jeden AssetFlow pod id budynku
 end
-VPP -> VPP : wiatrak i bateria: przepływy zero
-VPP -> VPP : gridKw = consumptionKw - productionKw
+loop każda turbina
+    VPP -> Wind : powerKw(conditions)
+    Wind --> VPP : produkcja
+end
+VPP -> VPP : netKw = productionKw - consumptionKw
+opt obecna bateria
+    VPP -> Strategy : decide(netKw, battery.state(), conditions)
+    Strategy --> VPP : Dispatch (żądana moc)
+    VPP -> Battery : apply(requestedKw, stepHours)
+    Battery --> VPP : rzeczywista moc i nowy SoC
+    VPP -> VPP : AssetFlow baterii
+end
+VPP -> VPP : gridKw = actualBatteryKw - netKw
 VPP -> VPP : GRID: production = import, consumption = eksport
 VPP -> Validator : validate(stepResult)
 Validator --> VPP : zgodne agregaty i błąd energii < 1e-6 kWh

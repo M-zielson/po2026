@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { AssetReading } from '../components/AssetReading'
 import { formatKw, formatKwh } from '../format'
+import { consumptionPeaks } from '../scene/assetLook'
 import { EstateScene } from '../scene/EstateScene'
 import { cableFlows, dayMaxKw, injection } from '../scene/flows'
 import { assetLabels } from '../scene/layout'
@@ -53,7 +54,9 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
   const steps = useMemo(() => response?.result.steps ?? [], [response])
   const maxKw = useMemo(() => dayMaxKw(network, steps), [network, steps])
   const step = steps[index]
-  const flows = useMemo(() => (step ? cableFlows(network, step) : null), [network, step])
+  const peaks = useMemo(() => consumptionPeaks(steps), [steps])
+  const moment = useMemo(() => (step ? { step, flows: cableFlows(network, step), maxKw, peaks } : null),
+    [network, step, maxKw, peaks])
 
   return (
     <section className="estate">
@@ -74,7 +77,7 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
         )}
       </div>
       <div className="estate-workspace">
-        <EstateScene estate={estate} selectedId={selectedId} onSelect={onSelect} flows={flows} maxKw={maxKw} />
+        <EstateScene estate={estate} selectedId={selectedId} onSelect={onSelect} moment={moment} />
         <aside className="estate-inspector" aria-label="Informacje o obiekcie">
           <AssetReading assets={estate.assets} id={selectedId} onSelect={onSelect} step={step} />
           <div className="asset-details" aria-live="polite">

@@ -29,6 +29,24 @@ describe('modele zasobów', () => {
     disposeObjects(withPv)
   })
 
+  it('nazywa części zmieniane w czasie doby (okna z numerami, panele, wirnik, słupek, przyłącze)', () => {
+    const parts = (model: THREE.Object3D) => {
+      const found: string[] = []
+      model.traverse(o => { if (o.userData.part) found.push(o.userData.part) })
+      return found
+    }
+    const block = assetModel(asset('APARTMENT_BLOCK', 30))
+    const windows: number[] = []
+    block.traverse(o => { if (o.userData.part === 'window') windows.push(o.userData.index) })
+    expect(windows).toEqual(windows.map((_, i) => i)) // kolejne numery od 0, bez powtórzeń
+    expect(windows.length).toBeGreaterThan(20)
+    expect(parts(block).filter(p => p === 'pv')).toHaveLength(2)
+    expect(parts(assetModel(asset('WIND_TURBINE')))).toEqual(['rotor'])
+    expect(parts(assetModel(asset('BATTERY')))).toEqual(['battery-level'])
+    expect(parts(assetModel(asset('GRID')))).toEqual(['grid-body'])
+    disposeObjects(block)
+  })
+
   it('zwalnia każdą współdzieloną geometrię i materiał raz', () => {
     const geometry = new THREE.BoxGeometry()
     const material = new THREE.MeshStandardMaterial()

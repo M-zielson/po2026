@@ -469,7 +469,10 @@ vpp-frontend/
     │   ├── EstateScene.tsx   płótno makiety, przyciski kamery, legenda kolorów
     │   ├── renderer.ts       scena Three.js: światło, kamera, wybór myszą, pętla klatek z poświatą (bloom)
     │   ├── layout.ts         wymiary brył i granice osiedla
-    │   ├── models.ts         bryły budynków, wiatraka, magazynu i przyłącza
+    │   ├── models.ts         bryły budynków, wiatraka, magazynu i przyłącza; nazwane części (okna, panele, wirnik…)
+    │   ├── sky.ts            pozycja słońca z czasu i położenia, kolor nieba i światło (dzień, zmierzch, noc)
+    │   ├── assetLook.ts      wygląd obiektów w kroku: panele, okna, wirnik, słupek magazynu, przyłącze
+    │   ├── assetLayer.ts     nakłada ten wygląd na bryły, obraca wirnik, pulsuje magazynem
     │   ├── network.ts        trasa kabli: magistrala i odgałęzienie do każdego obiektu
     │   ├── flows.ts          moc, kierunek i kolor prądu w każdym kablu w danym kroku doby
     │   ├── energyLayer.ts    świecące kable i płynące punkty (Three.js)
@@ -504,6 +507,8 @@ geometrie, materiały, cienie, kontroler, poświata i renderer.
 
 ![Widok osiedla – przepływ prądu w południe 2025-06-21](docs/img/widok-osiedla.png)
 
+![Widok osiedla – ten sam dzień o 21:15: zapalone okna, import z sieci, pusty magazyn](docs/img/widok-osiedla-wieczor.png)
+
 Makieta pokazuje ten sam wynik doby, kwadrans i obiekt co panel operatora (wspólna sesja
 z `simulationSession.ts`, więc zmiana dnia w panelu od razu zmienia makietę, a pasek czasu
 zmienia kwadrans także w panelu). Po bezpośrednim otwarciu `#/osiedle` przycisk
@@ -521,12 +526,29 @@ były dobrze widoczne.
 - **Kolory:** zielony – energia z paneli i wiatraka, eksport; bursztynowy – import z sieci
   (także odbiorcy zasilani w tej chwili z sieci); fioletowy – magazyn. Kabel bez przepływu
   jest szary.
+- **Obiekty żyją razem z dobą** (`assetLook.ts` liczy wygląd z wyniku kroku, `assetLayer.ts`
+  nakłada go na bryły):
+  - panele na dachach świecą na niebiesko proporcjonalnie do `produkcja / pvPeakKw`;
+  - wirnik wiatraka obraca się tym szybciej, im bliżej mocy znamionowej (ok. 9–30 obr./min),
+    i stoi, gdy wiatrak nic nie daje (wiatr poniżej progu startu);
+  - na dachu magazynu stoi szklana kolumna ze słupkiem stanu naładowania; przy ładowaniu
+    i rozładowaniu słupek pulsuje;
+  - przyłącze świeci bursztynowo przy imporcie i zielono przy eksporcie, mocniej przy większej mocy;
+  - po zmroku zapalają się okna – tym więcej, im większe zużycie budynku względem jego szczytu
+    w tej dobie. Każde okno ma stałą „kolejność zapalania” (skrót z id i numeru okna), więc
+    przy odtwarzaniu okna nie migają.
+- **Dzień i noc.** `sky.ts` liczy wysokość i azymut słońca z czasu kroku i położenia osiedla
+  z `estate.json` (uproszczony algorytm NOAA; test: w przesilenie letnie słońce w Krakowie
+  góruje na ok. 63,4°). Słońce wędruje po niebie i przesuwa cienie, niebo przechodzi
+  z granatu dnia przez fioletowy zmierzch do nocy, a nocą makietę oświetla słaby „księżyc”.
+  Styl „dyspozytorni” zostaje: także w dzień niebo jest ciemne, żeby kable było widać.
 - **Pasek czasu** pod makietą: ▶/❚❚, suwak przez kroki doby, prędkość 1×, 4× lub 16× (kroków
   na sekundę), a obok produkcja, zużycie, magazyn i sieć w tej chwili. Inspektor pokazuje
   moc wybranego obiektu w tej chwili (panele, zużycie, bilans; magazyn: ładowanie
   i stan naładowania; wiatrak: wiatr na 80 m).
 - **Wydajność.** Punkty są instancjami jednej siatki (`InstancedMesh`), poświata to
-  `UnrealBloomPass` z progiem, więc świecą tylko kable i punkty. Pętla klatek staje,
+  `UnrealBloomPass` z progiem, więc świecą tylko kable, punkty, panele, okna i słupek magazynu.
+  Warstwa obiektów nie tworzy własnych zasobów GPU – zmienia materiały brył. Pętla klatek staje,
   gdy karta jest ukryta. Kod makiety (z Three.js) ładuje się dopiero po wejściu
   na `#/osiedle` (`React.lazy`), więc panel otwiera się szybciej.
 
@@ -541,7 +563,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, zwalnianie zasobów graficznych, formatowanie liczb, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze), zwalnianie zasobów graficznych, formatowanie liczb, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
@@ -582,7 +604,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami i metrykami, kody błędów |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
-| [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | przepływ prądu na makiecie: kable, moc i kolor w kroku doby, animacja z poświatą, odtwarzanie |
+| [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn), słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
 | [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
 | [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych i Open-Meteo |

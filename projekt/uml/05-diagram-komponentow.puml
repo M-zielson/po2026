@@ -12,13 +12,18 @@ node "Przeglądarka" {
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
         component "energyLayer.ts\n(świecące kable,\npłynące punkty)" as Energy
+        component "assetLook.ts + assetLayer.ts\n(panele, okna, wirnik,\nsłupek magazynu, przyłącze)" as Looks
+        component "sky.ts\n(pozycja słońca NOAA,\nniebo dzień / zmierzch / noc)" as Sky
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
         Session --> Panel : formularz, wynik i serie
         Session --> Scene : wynik, kwadrans i assetId
         Scene --> Session : selectStep() z paska czasu
         Scene --> Flows : zasoby, StepResult
-        Scene --> Models : estate, selectedId,\nprzepływy w kroku
+        Scene --> Models : estate, selectedId,\nsetMoment(krok, przepływy, skale)
         Models --> Energy : setFlows(), animate(dt)
+        Models --> Sky : czas kroku, położenie osiedla
+        Models --> Looks : StepResult, jasność dnia;\napply(), animate(dt)
+        Looks --> Three
         Models --> Three : bryły, kamera, raycasting,\npętla klatek z poświatą
         Energy --> Three
     }

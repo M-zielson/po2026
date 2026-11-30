@@ -24,7 +24,7 @@ public final class Simulation {
         this.listeners = List.copyOf(listeners);
         if (settings.strategy() != StrategyType.RULE_BASED || settings.batteryMode() != BatteryMode.AUTO
                 || !settings.outages().isEmpty() || settings.hasExportLimit()) {
-            throw new IllegalArgumentException("M1 nie obsługuje jeszcze strategii, sterowania baterią, awarii ani limitu eksportu");
+            throw new IllegalArgumentException("Silnik nie obsługuje jeszcze strategii cenowej, ręcznego sterowania baterią, awarii ani limitu eksportu");
         }
     }
 
@@ -48,12 +48,23 @@ public final class Simulation {
                 throw new IllegalStateException("Niepoprawne dane providera w kroku " + i);
             }
         }
+        plant.reset();
         List<StepResult> steps = new ArrayList<>(times.size());
         for (int i = 0; i < times.size(); i++) {
             var conditions = new Conditions(times.get(i), weather.get(i), prices.get(i));
+            var before = plant.batteryState();
             var step = plant.step(conditions, timeline.stepHours());
             steps.add(step);
             listeners.forEach(listener -> listener.onStep(step));
+            var after = plant.batteryState();
+            if (after.capacityKwh() > 0) {
+                if (!before.isFull() && after.isFull()) {
+                    listeners.forEach(listener -> listener.onBatteryFull(step.time()));
+                }
+                if (!before.isEmpty() && after.isEmpty()) {
+                    listeners.forEach(listener -> listener.onBatteryEmpty(step.time()));
+                }
+            }
         }
         var result = new SimulationResult(timeline, settings, steps);
         listeners.forEach(listener -> listener.onFinished(result));

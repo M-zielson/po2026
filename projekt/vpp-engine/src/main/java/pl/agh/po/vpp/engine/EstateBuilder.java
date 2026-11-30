@@ -5,13 +5,27 @@ import pl.agh.po.vpp.engine.asset.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Składa zakres M1 bez zmiany kontraktu konfiguracji. */
+/** Składa zasoby oraz regułowe sterowanie osiedla. */
 public final class EstateBuilder {
+    private final BatteryConfiguration batteryConfiguration;
+
+    public EstateBuilder() {
+        this(BatteryConfiguration.DEFAULT);
+    }
+
+    public EstateBuilder(BatteryConfiguration batteryConfiguration) {
+        this.batteryConfiguration = java.util.Objects.requireNonNull(batteryConfiguration);
+    }
+
     public VirtualPowerPlant build(EstateConfig estate) {
         List<AssetConfig> grids = estate.assetsOfType(AssetType.GRID);
         if (grids.size() != 1) throw new InvalidEstateException("Wymagane dokładnie jedno przyłącze GRID");
         List<AbstractLoad> buildings = new ArrayList<>();
-        List<AssetFlow> inactive = new ArrayList<>();
+        List<PowerSource> generators = new ArrayList<>();
+        Battery battery = null;
+        if (estate.assetsOfType(AssetType.BATTERY).size() > 1) {
+            throw new InvalidEstateException("Dozwolony najwyżej jeden magazyn");
+        }
         var zone = estate.location().zone();
         for (var asset : estate.assets()) {
             if (!Double.isFinite(asset.pvPeakKw())) throw new InvalidEstateException("Niepoprawna moc PV: " + asset.id());
@@ -21,10 +35,14 @@ public final class EstateBuilder {
                 case APARTMENT_BLOCK -> buildings.add(new ApartmentBlock(asset.id(), asset.name(), zone, pv, asset.dwellings()));
                 case HOUSE -> buildings.add(new House(asset.id(), asset.name(), zone, pv, asset.dwellings()));
                 case SCHOOL -> buildings.add(new School(asset.id(), asset.name(), zone, pv));
-                case WIND_TURBINE, BATTERY -> inactive.add(new AssetFlow(asset.id(), asset.type(), 0, 0));
+                case WIND_TURBINE -> generators.add(new WindTurbine(asset.id(), asset.name(), asset.ratedPowerKw()));
+                case BATTERY -> battery = new Battery(asset.id(), asset.capacityKwh(), asset.ratedPowerKw(),
+                        0, asset.capacityKwh(), asset.capacityKwh() * batteryConfiguration.initialSocFraction(),
+                        batteryConfiguration.roundTripEfficiency());
                 case GRID -> { }
             }
         }
-        return new VirtualPowerPlant(buildings, grids.getFirst().id(), inactive);
+        return new VirtualPowerPlant(buildings, grids.getFirst().id(), generators, battery,
+                new RuleBasedStrategy(battery == null ? 0 : battery.ratedPowerKw()));
     }
 }

@@ -217,6 +217,12 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
         + {static} validate(step : StepResult)
     }
     package "asset" {
+        class Battery {
+            + state() : BatteryState
+            + ratedPowerKw() : double
+            + apply(requestedKw : double, stepHours : double) : double
+            + equivalentFullCycles() : double
+        }
         abstract class AbstractLoad {
             - zone : ZoneId
             - state : AssetState
@@ -513,6 +519,7 @@ AssetFlow --> AssetType
 EnergyAsset <|-- PowerSource
 EnergyAsset <|-- Load
 EnergyAsset <|-- Storage
+Storage <|.. Battery
 EnergyAsset ..> AssetType
 
 ' --- najważniejsze zależności interfejsów (pozostałe typy widać w sygnaturach metod) ---

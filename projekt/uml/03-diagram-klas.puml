@@ -262,6 +262,14 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
             + produceKw(c : Conditions) : double
             # {abstract} rawPowerKw(c : Conditions) : double
         }
+        class WindThresholds <<record>> {
+            cutInMs : double
+            ratedMs : double
+            cutOutMs : double
+        }
+        class WindTurbine {
+            # rawPowerKw(c : Conditions) : double
+        }
         class SolarPanel {
             + {static} DEFAULT_EFFICIENCY : double
             + {static} DEFAULT_TEMP_COEFFICIENT_PER_C : double
@@ -276,6 +284,8 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
 
 PowerSource <|.. AbstractGenerator
 AbstractGenerator <|-- SolarPanel
+AbstractGenerator <|-- WindTurbine
+WindTurbine --> WindThresholds
 AbstractGenerator --> AssetState
 EstateBuilder ..> EstateConfig
 EstateBuilder ..> VirtualPowerPlant : <<create>>

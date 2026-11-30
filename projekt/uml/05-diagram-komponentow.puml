@@ -1,0 +1,55 @@
+@startuml
+title Diagram komponentów - Symulator VPP
+skinparam componentStyle rectangle
+
+actor Operator
+
+node "Przeglądarka" {
+    component "Panel operatora\n(planowany: vpp-frontend,\nReact + ECharts)" as Panel
+    component "Widok osiedla 3D\n(planowany: Three.js)" as Scene
+}
+
+node "JVM: java -jar vpp-app.jar" {
+    component "vpp-app" as App {
+        portin "HTTP :7070" as Http
+        component "WebServer\n(Javalin)" as Web
+        component "Main\n(tryb konsolowy)" as Cli
+        component "SimulationService" as Service
+        component "EngineDaySimulator\n(adapter)" as Adapter
+    }
+    component "vpp-engine\n(silnik: budynki, PV, bilans)" as Engine
+    component "vpp-data\n(pogoda, ceny, osiedle,\nmetryki, CSV)" as Data
+    component "vpp-domain\n(kontrakt: rekordy\ni interfejsy)" as Domain
+}
+
+folder "projekt/data" {
+    file "estate.json" as Estate
+    folder "weather-cache/" as Cache
+}
+
+cloud "Open-Meteo\n(Forecast / Historical API)" as OpenMeteo
+
+Operator --> Panel
+Operator --> Scene
+Operator --> Cli : wiersz poleceń
+Panel --> Http : GET /api/estate\nPOST /api/simulate (JSON)
+Scene --> Http : GET /api/estate
+Http - Web
+Web --> Service
+Cli --> Service
+Service --> Adapter : DaySimulator
+Adapter --> Engine
+Service --> Data
+Engine ..> Domain
+Data ..> Domain
+App ..> Domain
+Data --> Estate : EstateLoader
+Data --> Cache : CachingWeatherProvider
+Data --> OpenMeteo : HTTPS\n(OpenMeteoWeatherProvider)
+
+note bottom of Domain
+  vpp-engine i vpp-data nie zależą od siebie:
+  rozmawiają tylko przez kontrakt vpp-domain.
+  vpp-app składa wszystko w całość.
+end note
+@enduml

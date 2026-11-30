@@ -1,0 +1,255 @@
+package pl.agh.po.vpp.app;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import pl.agh.po.vpp.data.EstateLoader;
+import pl.agh.po.vpp.data.weather.CachingWeatherProvider;
+import pl.agh.po.vpp.domain.EstateConfig;
+import pl.agh.po.vpp.domain.WeatherProvider;
+import pl.agh.po.vpp.domain.WeatherUnavailableException;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+/**
+ * Testy integracyjne API: prawdziwy serwer na losowym porcie i prawdziwe zapytania HTTP.
+ * Prawdziwa pogoda pochodzi z dni zapisanych w repo (nagrane odpowiedzi Open-Meteo) – provider
+ * pod cache'em udaje brak internetu, więc testy nie łączą się z siecią.
+ */
+class WebServerTest {
+
+    private static final EstateConfig ESTATE = new EstateLoader().load(Path.of("..", "data", "estate.json"));
+    private static final Path SAVED_WEATHER = Path.of("..", "data", "weather-cache");
+    private static final WeatherProvider NO_INTERNET = (timeline, location) -> {
+        throw new WeatherUnavailableException("Brak internetu (test)");
+    };
+
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final ObjectMapper json = new ObjectMapper();
+    private WebServer server;
+
+    private WebServer start(DaySimulator simulator) {
+        SimulationService service = new SimulationService(ESTATE, simulator,
+                new CachingWeatherProvider(NO_INTERNET, SAVED_WEATHER));
+        server = new WebServer(service).start(0);
+        return server;
+    }
+
+    private WebServer startWithEngine() {
+        return start(new EngineDaySimulator());
+    }
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) {
+            server.stop();
+        }
+    }
+
+    private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> post(String path, String body) throws IOException, InterruptedException {
+        return http.send(HttpRequest.newBuilder(uri(path))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + server.port() + path);
+    }
+
+    private JsonNode body(HttpResponse<String> response) throws IOException {
+        return json.readTree(response.body());
+    }
+
+    // ---------- GET /api/estate ----------
+
+    @Test
+    void osiedleJakoJson() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = get("/api/estate");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                type -> assertThat(type).startsWith("application/json"));
+        JsonNode estate = body(response);
+        assertThat(estate.get("name").asText()).isEqualTo("Osiedle Słoneczne");
+        assertThat(estate.get("location").get("zone").asText()).isEqualTo("Europe/Warsaw");
+        assertThat(estate.get("assets")).hasSize(16);
+        assertThat(estate.get("assets").get(0).get("position").get("x").asDouble()).isEqualTo(-60);
+    }
+
+    // ---------- POST /api/simulate ----------
+
+    @Test
+    void symulacjaDobyZPrawdziwaPogodaZCache() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "openmeteo", "seed": 42}""");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode result = body(response).get("result");
+        assertThat(result.get("steps")).hasSize(96);
+        assertThat(result.get("timeline").get("step").asText()).isEqualTo("PT15M");
+        JsonNode first = result.get("steps").get(0);
+        assertThat(first.get("time").asText()).isEqualTo("2025-06-20T22:00:00Z");
+        assertThat(first.get("flows")).hasSize(16);
+        assertThat(result.get("settings").get("strategy").asText()).isEqualTo("RULE_BASED");
+    }
+
+    @Test
+    void metrykiWOdpowiedzi() throws Exception {
+        startWithEngine();
+
+        JsonNode metrics = body(post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "openmeteo"}""")).get("metrics");
+
+        // ten sam dzień i seed co w trybie konsolowym: produkcja 1460.4 kWh, zużycie 1387.9 kWh
+        assertThat(metrics.get("productionKwh").asDouble()).isCloseTo(1460.4, within(0.1));
+        assertThat(metrics.get("consumptionKwh").asDouble()).isCloseTo(1387.9, within(0.1));
+        assertThat(metrics.get("selfSufficiency").asDouble()).isBetween(0.0, 1.0);
+        assertThat(metrics.has("netCostPln")).isTrue();
+    }
+
+    @Test
+    void minimalneZapytanieZPogodaSyntetyczna() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2026-03-29", "weather": "synthetic"}""");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(body(response).get("result").get("steps")).hasSize(92);
+    }
+
+    @Test
+    void odpowiedzWMniejNizDwieSekundy() throws Exception {
+        startWithEngine();
+        post("/api/simulate", "{\"date\": \"2025-06-21\"}"); // rozgrzanie JVM
+
+        long start = System.nanoTime();
+        HttpResponse<String> response = post("/api/simulate", "{\"date\": \"2025-10-18\", \"seed\": 7}");
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(millis).as("czas odpowiedzi [ms] – kryterium z planu projektu").isLessThan(2000);
+    }
+
+    // ---------- błędy ----------
+
+    @Test
+    void brakDatyTo400() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", "{\"weather\": \"synthetic\"}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).contains("Brak daty");
+    }
+
+    @Test
+    void zepsutyJsonTo400() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", "{\"date\": ");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).startsWith("Niepoprawne zapytanie");
+    }
+
+    @Test
+    void nieznaneZrodloPogodyTo400ZListaDozwolonych() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "meteo"}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).contains("openmeteo, synthetic");
+    }
+
+    @Test
+    void nieznanePoleTo400() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "dzien": "wtorek"}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).contains("dzien");
+    }
+
+    @Test
+    void ujemnyLimitEksportuTo400() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "exportLimitKw": -5}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).contains("Limit eksportu");
+    }
+
+    @Test
+    void ustawieniaNieobslugiwanePrzezSilnikTo400ZOpisem() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "strategy": "PRICE_BASED"}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).contains("nie obsługuje");
+    }
+
+    @Test
+    void brakPogodyTo503() throws Exception {
+        startWithEngine();
+
+        // dzień spoza cache, a provider pod spodem udaje brak internetu
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-01-15", "weather": "openmeteo"}""");
+
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(body(response).get("error").asText()).contains("Brak internetu");
+    }
+
+    @Test
+    void bladSilnikaTo500() throws Exception {
+        start((estate, timeline, settings, weather, prices, listeners) -> {
+            throw new IllegalStateException("Niezgodny bilans lub przepływy zasobów");
+        });
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "synthetic"}""");
+
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(body(response).get("error").asText()).isEqualTo("Błąd symulacji: Niezgodny bilans lub przepływy zasobów");
+    }
+
+    @Test
+    void nieoczekiwanyBladTo500BezSzczegolow() throws Exception {
+        start((estate, timeline, settings, weather, prices, listeners) -> {
+            throw new UnsupportedOperationException("szczegół wewnętrzny");
+        });
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "synthetic"}""");
+
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(body(response).get("error").asText()).isEqualTo("Wewnętrzny błąd serwera");
+    }
+}

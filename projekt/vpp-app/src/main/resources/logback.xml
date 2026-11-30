@@ -10,6 +10,10 @@
     <!-- Bez komunikatów startowych samego Logbacka -->
     <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
 
+    <!-- Serwer HTTP (Jetty, Javalin) loguje szczegóły startu na INFO – zostawiamy tylko ostrzeżenia -->
+    <logger name="org.eclipse.jetty" level="WARN"/>
+    <logger name="io.javalin" level="WARN"/>
+
     <root level="INFO">
         <appender-ref ref="STDERR"/>
     </root>

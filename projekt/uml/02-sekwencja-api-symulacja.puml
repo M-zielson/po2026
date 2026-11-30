@@ -1,0 +1,46 @@
+@startuml
+title Sekwencja - POST /api/simulate: symulacja doby przez API (M2)
+autonumber
+
+actor Operator
+participant "Przeglądarka\n(panel operatora)" as Browser
+participant "WebServer\n(vpp-app, Javalin)" as Server
+participant "SimulationService\n(vpp-app)" as Service
+participant "WeatherProvider\n(cache + Open-Meteo\nalbo syntetyczna)" as Weather
+participant "DaySimulator:\nEngineDaySimulator\n(vpp-app → vpp-engine)" as Engine
+participant "MetricsCalculator\n(vpp-data)" as Metrics
+
+Operator -> Browser : wybiera dzień, pogodę, strategię
+Browser -> Server : POST /api/simulate\n{"date": "2025-06-21", "weather": "openmeteo", ...}
+Server -> Server : JSON → SimulationRequest\n(brakujące pola = wartości domyślne)
+alt zły JSON, brak daty, nieznana wartość, nieznane pole
+    Server --> Browser : 400 {"error": "Niepoprawne zapytanie: ..."}
+end
+
+Server -> Service : simulate(request)
+Service -> Service : Timeline.of(date, strefa osiedla)\nrequest.operatorSettings()
+Service -> Engine : simulate(estate, timeline, settings, weather, prices)
+Engine -> Weather : weatherFor(timeline, location)
+alt brak pogody (bez internetu i spoza cache, za daleka przyszłość)
+    Weather --> Engine : WeatherUnavailableException
+    Engine --> Service : WeatherUnavailableException
+    Service --> Server : WeatherUnavailableException
+    Server --> Browser : 503 {"error": "Brak pogody dla ..."}
+end
+Weather --> Engine : List<Weather>
+alt ustawienia, których silnik nie obsługuje (np. strategia cenowa w M1)
+    Engine --> Service : IllegalArgumentException
+    Service --> Server : IllegalArgumentException
+    Server --> Browser : 400 {"error": "M1 nie obsługuje jeszcze ..."}
+else błąd wewnątrz silnika (np. niezgodny bilans)
+    Engine --> Service : IllegalStateException
+    Service --> Server : IllegalStateException
+    Server --> Browser : 500 {"error": "Błąd symulacji: ..."}
+end
+Engine --> Service : SimulationResult (96 kroków, moc każdego elementu)
+Service -> Metrics : calculate(result)
+Metrics --> Service : DayMetrics
+Service --> Server : SimulationResponse(result, metrics)
+Server --> Browser : 200 JSON (w testach ok. 0,1 s, wymaganie: < 2 s)
+Browser --> Operator : wykresy i karty KPI
+@enduml

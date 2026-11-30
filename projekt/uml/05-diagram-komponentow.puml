@@ -6,7 +6,7 @@ actor Operator
 
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
-        component "Panel operatora\n(#/panel)" as Panel
+        component "Panel operatora\n(#/panel: karty KPI,\nwykresy Apache ECharts)" as Panel
         component "Widok osiedla\n(#/osiedle; scena 3D Three.js\n– planowana)" as Scene
     }
 }

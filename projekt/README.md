@@ -23,7 +23,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 |---|---|---|
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
 | M1 Szkielet end-to-end | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ zaimplementowane: PV, profile i bilans; bateria i wiatrak w M2 |
-| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API), szkielet `vpp-frontend` (strona w przeglądarce) |
+| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API), panel operatora z wykresami i kartami KPI; czeka na podłączenie baterii i wiatraka w silniku (M2.3) i makietę 3D |
 | M3 Sterowanie i animacja | zmiana strategii, sterowanie magazynem, awarie, animowana scena | ⏳ |
 | M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ |
 
@@ -444,7 +444,7 @@ Moduł `vpp-frontend`: **Vite + React + TypeScript**, dwa widoki z nawigacją pr
 
 | Adres | Widok |
 |---|---|
-| `/#/panel` | panel operatora: wybór dnia i pogody, „Symuluj”, metryki doby *(szkielet – wykresy w kolejnym kroku)* |
+| `/#/panel` | panel operatora: wybór dnia, pogody i strategii, 4 karty KPI i 3 wykresy doby (opis niżej) |
 | `/#/osiedle` | widok osiedla: miejsce na scenę 3D (Three.js) i tabela elementów z pozycjami |
 
 ```
@@ -458,6 +458,11 @@ vpp-frontend/
     ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
+    ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
+    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki)
+    ├── components/
+    │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
+    │   └── KpiCards.tsx      karty KPI
     └── views/
         ├── PanelView.tsx     panel operatora
         └── EstateView.tsx    widok osiedla – tu wchodzi scena 3D
@@ -474,9 +479,30 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): formatowanie liczb, nawigacja i klient API
-z udawanym `fetch` – bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): formatowanie liczb, nawigacja, klient API
+z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
+bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
+
+### Panel operatora
+
+![Panel operatora – doba 2025-06-21](docs/img/panel-operatora.png)
+
+- **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna) i strategia. Strategia cenowa
+  jest widoczna, ale wyłączona do M3 – silnik obsługuje na razie tylko regułową. Po otwarciu panel
+  od razu liczy dzień 2025-06-21 (zapisany w repo, więc działa bez internetu).
+- **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
+  pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
+- **Wykresy (Apache ECharts)**, oś czasu w czasie lokalnym osiedla (także 92 i 100 kroków w dni
+  zmiany czasu), dokładne wartości w dymku po najechaniu myszą:
+  1. *Moc osiedla* – produkcja, zużycie, import i eksport [kW],
+  2. *Magazyn energii* – stan naładowania [kWh] i moc ładowania/rozładowania [kW]. Dopóki silnik nie
+     podłączy baterii (etap M2.3), wykres pokazuje zera z krótką informacją,
+  3. *Cena energii i słońce* – cena [zł/kWh] i promieniowanie na panel [W/m²]; pokazuje, dlaczego
+     produkcja i koszty wyglądają tak, a nie inaczej (np. szczyt ceny wieczorem, gdy słońca już nie ma).
+- Kolory wykresów dopasowują się do jasnego / ciemnego motywu systemu, wykresy – do szerokości okna.
+- Dni z Historical API mają dane godzinowe, więc produkcja na wykresie zmienia się „schodkami” co godzinę;
+  dni z ostatnich ~3 miesięcy (Forecast API) mają dane co 15 minut i gładkie krzywe.
 
 ## Diagramy UML
 
@@ -509,7 +535,8 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | serwer HTTP | Javalin 7 (REST; *planowane:* SSE) |
 | pogoda | Open-Meteo (Forecast i Historical Weather API), `java.net.http.HttpClient` |
 | frontend | Vite, React, TypeScript, Vitest; budowa przez frontend-maven-plugin |
-| *planowane:* wykresy i scena 3D | Apache ECharts, Three.js |
+| wykresy | Apache ECharts 6 |
+| *planowane:* scena 3D | Three.js |
 
 ---
 

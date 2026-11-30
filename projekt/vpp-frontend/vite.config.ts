@@ -13,6 +13,10 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // Strona jest serwowana lokalnie z jara (bez internetu), więc ok. 750 kB JS (≈250 kB gzip),
+    // w większości ECharts, jest akceptowalne. Scenę 3D (Three.js) warto ładować osobno:
+    // React.lazy(() => import('./views/EstateView')).
+    chunkSizeWarningLimit: 1000,
   },
   test: {
     environment: 'node',

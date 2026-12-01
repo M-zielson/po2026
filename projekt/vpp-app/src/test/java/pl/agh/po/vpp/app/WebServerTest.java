@@ -289,7 +289,7 @@ class WebServerTest {
         startWithEngine();
 
         HttpResponse<String> response = post("/api/simulate", """
-                {"date": "2025-06-21", "strategy": "PRICE_BASED"}""");
+                {"date": "2025-06-21", "batteryMode": "CHARGE_NOW"}""");
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(body(response).get("error").asText()).contains("nie obsługuje");

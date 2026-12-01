@@ -64,7 +64,7 @@ class MainTest {
         assertThat(lines).hasSize(1 + 96);
         assertThat(out()).contains("Osiedle Słoneczne", "96/96 kroków", "Import:", "Zapisano: " + csv);
         assertThat(out()).contains("Samowystarczalność:", "Koszt dnia:");
-        assertThat(out()).contains("Silnik M2").doesNotContain("stub", "zastępczy");
+        assertThat(out()).contains("Strategia magazynu: RULE_BASED").doesNotContain("stub", "zastępczy");
         assertThat(lines.subList(1, lines.size()).stream().map(line -> line.split(",")[2]).distinct().count())
                 .isGreaterThan(1);
         assertThat(err()).doesNotContain("Błąd");

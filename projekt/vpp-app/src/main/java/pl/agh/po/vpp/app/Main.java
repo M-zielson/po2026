@@ -95,12 +95,13 @@ public final class Main {
 
             out.printf("%s (%d elementów), %s, seed %d%n",
                     estate.name(), estate.assets().size(), options.date(), options.seed());
-            out.println("Silnik M2: budynki, PV, wiatrak i magazyn ze sterowaniem regułowym.");
+            out.println("Strategia magazynu: " + options.strategy());
             out.println("Pogoda: " + describe(options));
 
             List<SimulationListener> listeners = List.of(new ConsoleProgressListener(out, timeline.size()));
             SimulationResponse response = service.simulate(
-                    SimulationRequest.of(options.date(), options.weather(), options.seed()), listeners);
+                    new SimulationRequest(options.date(), options.weather(), options.seed(), options.strategy(),
+                            null, List.of(), null), listeners);
 
             new CsvExporter().write(response.result(), options.outputFile());
             log.info("Zapisano {} kroków do {}", response.result().steps().size(), options.outputFile());

@@ -5,19 +5,29 @@ import pl.agh.po.vpp.engine.asset.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Składa zasoby oraz regułowe sterowanie osiedla. */
+/** Składa zasoby i strategię sterowania dla jednego przebiegu. */
 public final class EstateBuilder {
     private final BatteryConfiguration batteryConfiguration;
+    private final PriceThresholds thresholds;
 
     public EstateBuilder() {
         this(BatteryConfiguration.DEFAULT);
     }
 
     public EstateBuilder(BatteryConfiguration batteryConfiguration) {
+        this(batteryConfiguration, PriceThresholds.DEFAULT);
+    }
+
+    public EstateBuilder(BatteryConfiguration batteryConfiguration, PriceThresholds thresholds) {
         this.batteryConfiguration = java.util.Objects.requireNonNull(batteryConfiguration);
+        this.thresholds = java.util.Objects.requireNonNull(thresholds);
     }
 
     public VirtualPowerPlant build(EstateConfig estate) {
+        return build(estate, StrategyType.RULE_BASED);
+    }
+
+    public VirtualPowerPlant build(EstateConfig estate, StrategyType strategy) {
         List<AssetConfig> grids = estate.assetsOfType(AssetType.GRID);
         if (grids.size() != 1) throw new InvalidEstateException("Wymagane dokładnie jedno przyłącze GRID");
         List<AbstractLoad> buildings = new ArrayList<>();
@@ -42,7 +52,11 @@ public final class EstateBuilder {
                 case GRID -> { }
             }
         }
-        return new VirtualPowerPlant(buildings, grids.getFirst().id(), generators, battery,
-                new RuleBasedStrategy(battery == null ? 0 : battery.ratedPowerKw()));
+        double maxPowerKw = battery == null ? 0 : battery.ratedPowerKw();
+        DispatchStrategy dispatch = switch (strategy) {
+            case RULE_BASED -> new RuleBasedStrategy(maxPowerKw);
+            case PRICE_BASED -> new PriceBasedStrategy(maxPowerKw, thresholds);
+        };
+        return new VirtualPowerPlant(buildings, grids.getFirst().id(), generators, battery, dispatch);
     }
 }

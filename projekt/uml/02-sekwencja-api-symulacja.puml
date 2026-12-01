@@ -28,7 +28,7 @@ alt brak pogody (bez internetu i spoza cache, za daleka przyszłość)
     Server --> Browser : 503 {"error": "Brak pogody dla ..."}
 end
 Weather --> Engine : List<Weather>
-alt ustawienia, których silnik nie obsługuje (np. strategia cenowa w M2)
+alt ustawienia, których silnik nie obsługuje (np. ręczny tryb magazynu)
     Engine --> Service : IllegalArgumentException
     Service --> Server : IllegalArgumentException
     Server --> Browser : 400 {"error": "Silnik nie obsługuje jeszcze ..."}

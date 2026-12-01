@@ -63,9 +63,7 @@ export function PanelView({ estate, session, series }: {
           Strategia{' '}
           <select value={strategy} onChange={e => setRequest({ ...request, strategy: e.target.value as StrategyType })}>
             <option value="RULE_BASED">regułowa</option>
-            <option value="PRICE_BASED" disabled>
-              cenowa (od M3)
-            </option>
+            <option value="PRICE_BASED">cenowa</option>
           </select>
         </label>
         <button type="submit" disabled={loading || !date}>

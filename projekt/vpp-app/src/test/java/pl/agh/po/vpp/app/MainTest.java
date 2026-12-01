@@ -64,10 +64,29 @@ class MainTest {
         assertThat(lines).hasSize(1 + 96);
         assertThat(out()).contains("Osiedle Słoneczne", "96/96 kroków", "Import:", "Zapisano: " + csv);
         assertThat(out()).contains("Samowystarczalność:", "Koszt dnia:");
-        assertThat(out()).contains("Silnik M2").doesNotContain("stub", "zastępczy");
+        assertThat(out()).contains("Strategia magazynu: RULE_BASED").doesNotContain("stub", "zastępczy");
         assertThat(lines.subList(1, lines.size()).stream().map(line -> line.split(",")[2]).distinct().count())
                 .isGreaterThan(1);
         assertThat(err()).doesNotContain("Błąd");
+    }
+
+    @Test
+    void cenyZPlikuSterujaMagazynem(@TempDir Path dir) throws IOException {
+        Path prices = dir.resolve("prices.csv");
+        Path output = dir.resolve("result.csv");
+        var start = java.time.Instant.parse("2026-11-12T23:00:00Z");
+        var rows = new StringBuilder("time,pricePlnPerKwh\n");
+        for (int i = 0; i < 96; i++) rows.append(start.plusSeconds(i * 900L)).append(",-0.25\n");
+        Files.writeString(prices, rows);
+
+        assertThat(run("--date", "2026-11-13", "--weather", "synthetic", "--estate", ESTATE,
+                "--strategy", "PRICE_BASED", "--prices-csv", prices.toString(), "--out", output.toString()))
+                .isEqualTo(Main.EXIT_OK);
+        var lines = Files.readAllLines(output);
+        var columns = List.of(lines.getFirst().split(","));
+        var first = lines.get(1).split(",");
+        assertThat(Double.parseDouble(first[columns.indexOf("price_pln_per_kwh")])).isEqualTo(-0.25);
+        assertThat(Double.parseDouble(first[columns.indexOf("battery_kw")])).isEqualTo(100);
     }
 
     @Test

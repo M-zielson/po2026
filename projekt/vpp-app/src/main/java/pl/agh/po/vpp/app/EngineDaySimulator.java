@@ -10,7 +10,7 @@ public final class EngineDaySimulator implements DaySimulator {
     @Override
     public SimulationResult simulate(EstateConfig estate, Timeline timeline, OperatorSettings settings,
                                      WeatherProvider weather, PriceProvider prices, List<SimulationListener> listeners) {
-        return new Simulation(new EstateBuilder().build(estate), estate.location(), settings,
+        return new Simulation(new EstateBuilder().build(estate, settings.strategy()), estate.location(), settings,
                 weather, prices, listeners).run(timeline);
     }
 }

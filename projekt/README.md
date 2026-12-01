@@ -293,7 +293,7 @@ Budowanie tworzy też jeden plik wykonywalny ze wszystkimi zależnościami i zbu
 ## Uruchomienie trybu konsolowego
 
 Tryb konsolowy liczy jedną dobę osiedla – domyślnie z prawdziwą pogodą z Open-Meteo (przez cache),
-albo z pogodą syntetyczną; ceny są na razie syntetyczne (z seeda). Rysuje pasek postępu, wypisuje metryki doby (energia, samowystarczalność, koszt – patrz
+albo z pogodą syntetyczną. Ceny pochodzą z seeda lub pliku CSV. Program rysuje pasek postępu i wypisuje metryki doby (energia, samowystarczalność, koszt – patrz
 [Metryki doby](#metryki-doby-kpi)) i zapisuje wyniki do CSV. Uruchamiamy z
 katalogu `projekt/`, bo stamtąd liczona jest domyślna ścieżka do `data/estate.json`:
 
@@ -312,6 +312,8 @@ java -jar vpp-app/target/vpp-app.jar --date 2026-06-21 --weather synthetic # bez
 | `--serve` | uruchom serwer HTTP z API zamiast liczyć jedną dobę (patrz [Serwer i API](#serwer-i-api)) | |
 | `--port NUMER` | port serwera HTTP | `7070` |
 | `--seed LICZBA` | ziarno danych syntetycznych (cen oraz pogody przy `synthetic`); ten sam seed i dzień dają ten sam wynik | `42` |
+| `--prices-csv PLIK` | plik cen dla konsoli lub serwera HTTP | ceny syntetyczne |
+| `--strategy TYP` | strategia w trybie konsolowym | `RULE_BASED` |
 | `--estate PLIK` | plik opisu osiedla | `data/estate.json` |
 | `--out PLIK` | plik wynikowy CSV | `wynik-<data>.csv` |
 | `--help` | pomoc | |
@@ -332,8 +334,26 @@ Każdy przebieg Simulation.run przywraca początkowy SoC i zeruje licznik cykli.
 Zdarzenia pełnego i pustego magazynu pojawiają się przy przejściu do granicy fizycznej,
 ze znacznikiem czasu początku kroku, po onStep.
 Osiedle bez magazynu nadal bilansuje się przez GRID. Wymiana z siecią jest nieograniczona.
-Ręczne tryby, strategia cenowa, awarie i limit eksportu wymagają kolejnych etapów.
+Ręczne tryby magazynu, awarie i limit eksportu należą do kolejnych etapów.
 Pogoda pochodzi z wybranego providera syntetycznego lub Open-Meteo z cache.
+
+### M3.1 · Strategia cenowa
+
+W panelu wybierz strategię **cenowa** i kliknij **Symuluj**. W konsoli służy do tego
+`--strategy PRICE_BASED`. Poniżej 0,50 PLN/kWh magazyn żąda ładowania mocą znamionową,
+powyżej 0,90 PLN/kWh żąda rozładowania. Pomiędzy progami i dokładnie na obu granicach
+obowiązuje strategia regułowa. Progi można przekazać do `EstateBuilder` jako `PriceThresholds`.
+Faktyczna moc zależy od pojemności, stanu i sprawności baterii.
+
+Opcjonalny plik UTF-8 z cenami ma nagłówek `time,pricePlnPerKwh`. Przykładowy wiersz
+to `2025-06-20T22:00:00Z,0.42`. Podaj po jednym notowaniu na początek każdego kroku,
+w kolejności rosnącej, z przesunięciem UTC lub oznaczeniem Z. Ceny mogą być ujemne.
+Plik może obejmować wiele dób. Wybrana doba w strefie osiedla musi być kompletna,
+również przy zmianie czasu. Przed importem cen w PLN/MWh podziel je przez 1000.
+
+Porównuj strategie dla tej samej daty, pogody, cen i początkowego SoC. Koszt netto
+uwzględnia energię wymienioną z siecią w każdym kroku i jego cenę. Końcowy SoC
+może być różny, więc przy interpretacji kosztu sprawdź także wykres magazynu.
 
 ### Model poboru M1
 
@@ -429,7 +449,7 @@ Każdy błąd wraca jako JSON `{"error": "czytelny komunikat"}`:
 
 | Kod | Kiedy |
 |---|---|
-| `400` | zły JSON, brak daty, nieznana wartość lub pole, ujemny limit; ustawienia, których silnik jeszcze nie obsługuje (w M1: strategia inna niż regułowa, ręczny tryb magazynu, awarie, limit eksportu) |
+| `400` | błędne żądanie, brak cen CSV dla doby lub nieobsługiwane ustawienia magazynu, awarii i eksportu |
 | `503` | brak pogody: bez internetu dla dnia spoza cache albo dzień dalej niż 15 dni naprzód |
 | `500` | błąd silnika (np. niezgodny bilans) albo konfiguracji – szczegóły w logu serwera |
 
@@ -572,8 +592,7 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 
 ![Panel operatora – doba 2025-06-21 z magazynem i wiatrakiem](docs/img/panel-operatora.png)
 
-- **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna) i strategia. Strategia cenowa
-  jest widoczna, ale wyłączona do M3 – silnik obsługuje na razie tylko regułową. Po otwarciu panel
+- **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna) i strategia regułowa lub cenowa. Po otwarciu panel
   od razu liczy dzień 2025-06-21 (zapisany w repo, więc działa bez internetu).
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).

@@ -22,9 +22,9 @@ public final class Simulation {
         this.weatherProvider = Objects.requireNonNull(weatherProvider);
         this.priceProvider = Objects.requireNonNull(priceProvider);
         this.listeners = List.copyOf(listeners);
-        if (settings.strategy() != StrategyType.RULE_BASED || settings.batteryMode() != BatteryMode.AUTO
+        if (settings.batteryMode() != BatteryMode.AUTO
                 || !settings.outages().isEmpty() || settings.hasExportLimit()) {
-            throw new IllegalArgumentException("Silnik nie obsługuje jeszcze strategii cenowej, ręcznego sterowania baterią, awarii ani limitu eksportu");
+            throw new IllegalArgumentException("Silnik nie obsługuje jeszcze ręcznego sterowania baterią, awarii ani limitu eksportu");
         }
     }
 

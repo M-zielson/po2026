@@ -1,0 +1,34 @@
+@startuml
+title Wybór strategii i decyzja magazynu (M3.1)
+actor Operator
+participant Panel
+participant SimulationService as Service
+participant EngineDaySimulator as Adapter
+participant EstateBuilder as Builder
+participant VirtualPowerPlant as VPP
+participant PriceBasedStrategy as Price
+participant RuleBasedStrategy as Rule
+participant Battery
+Operator -> Panel : wybór strategii i Symuluj
+Panel -> Service : POST /api/simulate przez WebServer
+Service -> Adapter : simulate(..., settings, weather, prices, ...)
+Adapter -> Builder : build(estate, settings.strategy())
+Builder --> Adapter : nowa elektrownia z wybraną strategią
+group krok symulacji
+  alt PRICE_BASED
+    VPP -> Price : decide(netKw, state, conditions)
+    opt cena w domkniętym przedziale progów lub brak magazynu
+      Price -> Rule : decide(netKw, state, conditions)
+    end
+    Price --> VPP : żądanie mocy
+  else RULE_BASED
+    VPP -> Rule : decide(netKw, state, conditions)
+    Rule --> VPP : żądanie mocy
+  end
+  opt osiedle z baterią
+    VPP -> Battery : apply(requestedKw, stepHours)
+    Battery --> VPP : rzeczywista moc magazynu
+  end
+  VPP -> VPP : gridKw = batteryKw - netKw
+end
+@enduml

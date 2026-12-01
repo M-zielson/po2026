@@ -17,7 +17,7 @@ import java.time.format.DateTimeParseException;
  * @param port       port serwera HTTP
  */
 public record CliOptions(LocalDate date, long seed, Path estateFile, Path outputFile,
-                         WeatherSource weather, Path cacheDir, boolean serve, int port) {
+                         WeatherSource weather, Path cacheDir, boolean serve, int port, Path pricesCsv) {
 
     public static final Path DEFAULT_ESTATE_FILE = Path.of("data", "estate.json");
     public static final long DEFAULT_SEED = 42L;
@@ -30,6 +30,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
               --date RRRR-MM-DD   dzień symulacji (domyślnie dzisiaj)
               --weather ŹRÓDŁO    openmeteo (prawdziwa pogoda, domyślnie) albo synthetic
               --cache-dir KATALOG cache prawdziwej pogody (domyślnie data/weather-cache)
+              --prices-csv PLIK   ceny z pliku time,pricePlnPerKwh (domyślnie syntetyczne)
               --seed LICZBA       ziarno danych syntetycznych: pogody (synthetic) i cen (domyślnie 42)
               --estate PLIK       plik osiedla (domyślnie data/estate.json)
               --out PLIK          plik wynikowy CSV (domyślnie wynik-<data>.csv)
@@ -59,6 +60,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         Path outputFile = null;
         WeatherSource weather = DEFAULT_WEATHER;
         Path cacheDir = DEFAULT_CACHE_DIR;
+        Path pricesCsv = null;
         boolean serve = false;
         int port = DEFAULT_PORT;
 
@@ -80,6 +82,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
                 case "--out" -> outputFile = Path.of(value);
                 case "--weather" -> weather = WeatherSource.fromOption(value);
                 case "--cache-dir" -> cacheDir = Path.of(value);
+                case "--prices-csv" -> pricesCsv = Path.of(value);
                 case "--port" -> port = parsePort(value);
                 default -> throw new IllegalArgumentException("Nieznana opcja: " + option);
             }
@@ -88,7 +91,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         if (outputFile == null) {
             outputFile = Path.of("wynik-" + date + ".csv");
         }
-        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port);
+        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port, pricesCsv);
     }
 
     private static LocalDate parseDate(String value) {

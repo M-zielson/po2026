@@ -2,6 +2,8 @@ package pl.agh.po.vpp.app;
 
 import pl.agh.po.vpp.data.metrics.MetricsCalculator;
 import pl.agh.po.vpp.data.price.SyntheticPriceProvider;
+import pl.agh.po.vpp.data.price.CsvPriceProvider;
+import pl.agh.po.vpp.domain.PriceProvider;
 import pl.agh.po.vpp.data.weather.CachingWeatherProvider;
 import pl.agh.po.vpp.data.weather.OpenMeteoWeatherProvider;
 import pl.agh.po.vpp.data.weather.SyntheticWeatherProvider;
@@ -24,24 +26,35 @@ public class SimulationService {
     private final EstateConfig estate;
     private final DaySimulator simulator;
     private final WeatherProvider realWeather;
+    private final PriceProvider filePrices;
     private final MetricsCalculator metrics = new MetricsCalculator();
 
     /**
      * @param realWeather pogoda dla {@link WeatherSource#OPENMETEO} (testy podstawiają cache z repo bez internetu)
      */
     public SimulationService(EstateConfig estate, DaySimulator simulator, WeatherProvider realWeather) {
+        this(estate, simulator, realWeather, null);
+    }
+
+    private SimulationService(EstateConfig estate, DaySimulator simulator, WeatherProvider realWeather, PriceProvider filePrices) {
         if (estate == null || simulator == null || realWeather == null) {
             throw new IllegalArgumentException("Wymagane osiedle, silnik i źródło prawdziwej pogody");
         }
         this.estate = estate;
         this.simulator = simulator;
         this.realWeather = realWeather;
+        this.filePrices = filePrices;
     }
 
     /** Prawdziwa pogoda z Open-Meteo opakowana w cache w plikach (wzorzec Decorator). */
     public static SimulationService withOpenMeteo(EstateConfig estate, DaySimulator simulator, Path cacheDir) {
+        return withOpenMeteo(estate, simulator, cacheDir, null);
+    }
+
+    public static SimulationService withOpenMeteo(EstateConfig estate, DaySimulator simulator, Path cacheDir, Path pricesCsv) {
         return new SimulationService(estate, simulator,
-                new CachingWeatherProvider(new OpenMeteoWeatherProvider(), cacheDir));
+                new CachingWeatherProvider(new OpenMeteoWeatherProvider(), cacheDir),
+                pricesCsv == null ? null : new CsvPriceProvider(pricesCsv));
     }
 
     public EstateConfig estate() {
@@ -56,7 +69,7 @@ public class SimulationService {
     public SimulationResponse simulate(SimulationRequest request, List<SimulationListener> listeners) {
         Timeline timeline = Timeline.of(request.date(), estate.location().zone());
         SimulationResult result = simulator.simulate(estate, timeline, request.operatorSettings(),
-                weatherFor(request), new SyntheticPriceProvider(request.seed()), listeners);
+                weatherFor(request), filePrices != null ? filePrices : new SyntheticPriceProvider(request.seed()), listeners);
         return new SimulationResponse(result, metrics.calculate(result));
     }
 

@@ -77,7 +77,13 @@ public final class Main {
             return EXIT_DATA_ERROR;
         }
 
-        SimulationService service = SimulationService.withOpenMeteo(estate, simulator, options.cacheDir());
+        SimulationService service;
+        try {
+            service = SimulationService.withOpenMeteo(estate, simulator, options.cacheDir(), options.pricesCsv());
+        } catch (IllegalArgumentException | UncheckedIOException e) {
+            err.println("Błąd: " + e.getMessage());
+            return EXIT_DATA_ERROR;
+        }
         return options.serve() ? serve(service, options, out, err) : simulateDay(service, options, out, err);
     }
 

@@ -71,6 +71,25 @@ class MainTest {
     }
 
     @Test
+    void cenyZPlikuSterujaMagazynem(@TempDir Path dir) throws IOException {
+        Path prices = dir.resolve("prices.csv");
+        Path output = dir.resolve("result.csv");
+        var start = java.time.Instant.parse("2026-11-12T23:00:00Z");
+        var rows = new StringBuilder("time,pricePlnPerKwh\n");
+        for (int i = 0; i < 96; i++) rows.append(start.plusSeconds(i * 900L)).append(",-0.25\n");
+        Files.writeString(prices, rows);
+
+        assertThat(run("--date", "2026-11-13", "--weather", "synthetic", "--estate", ESTATE,
+                "--strategy", "PRICE_BASED", "--prices-csv", prices.toString(), "--out", output.toString()))
+                .isEqualTo(Main.EXIT_OK);
+        var lines = Files.readAllLines(output);
+        var columns = List.of(lines.getFirst().split(","));
+        var first = lines.get(1).split(",");
+        assertThat(Double.parseDouble(first[columns.indexOf("price_pln_per_kwh")])).isEqualTo(-0.25);
+        assertThat(Double.parseDouble(first[columns.indexOf("battery_kw")])).isEqualTo(100);
+    }
+
+    @Test
     void tenSamSeedDajeTenSamPlik(@TempDir Path dir) throws IOException {
         Path first = dir.resolve("a.csv");
         Path second = dir.resolve("b.csv");

@@ -229,6 +229,30 @@ class WebServerTest {
         assertThat(millis).as("czas odpowiedzi [ms] – kryterium z planu projektu").isLessThan(2000);
     }
 
+    @Test
+    void porownanieStrategiiNaTejSamejDobie() throws Exception {
+        startWithEngine();
+        String request = """
+                {"date":"2025-06-21","weather":"openmeteo","seed":42,"strategy":"%s"}""";
+        JsonNode rule = body(post("/api/simulate", request.formatted("RULE_BASED")));
+        JsonNode price = body(post("/api/simulate", request.formatted("PRICE_BASED")));
+        JsonNode steps = price.required("result").required("steps");
+        JsonNode baseline = rule.required("result").required("steps");
+        assertThat(steps).hasSize(96);
+        assertThat(baseline).hasSize(steps.size());
+        double cost = 0;
+        for (int i = 0; i < steps.size(); i++) {
+            JsonNode step = steps.get(i);
+            assertThat(step.required("conditions")).isEqualTo(baseline.get(i).required("conditions"));
+            double hours = Duration.parse(step.required("step").asText()).toSeconds() / 3600.0;
+            cost += step.required("gridKw").asDouble() * hours * step.required("conditions").required("pricePlnPerKwh").asDouble();
+        }
+        assertThat(steps.get(0).required("batteryKw").asDouble()).isPositive();
+        assertThat(baseline.get(0).required("batteryKw").asDouble()).isNegative();
+        assertThat(price.required("metrics").required("netCostPln").asDouble()).isCloseTo(cost, within(1e-6));
+        assertThat(body(post("/api/simulate", request.formatted("PRICE_BASED")))).isEqualTo(price);
+    }
+
     // ---------- błędy ----------
 
     @Test

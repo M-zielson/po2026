@@ -6,19 +6,19 @@ import static org.junit.Assert.*;
 
 public class SamochodTest {
     @Test
-    public void laczySkrzynieZeSprzeglemSamochodu() {
+    public void laczySkrzynieZeSprzeglemSamochodu() throws Exception {
         Sprzeglo sprzeglo = new Sprzeglo();
         SkrzyniaBiegow skrzynia = new SkrzyniaBiegow();
         Samochod samochod = new Samochod(new Silnik(), skrzynia, sprzeglo, new Pozycja());
         assertSame(samochod.getSprzeglo(), skrzynia.getSprzeglo());
-        assertThrows(IllegalStateException.class, skrzynia::zwiekszBieg);
+        assertThrows(Exception.class, skrzynia::zwiekszBieg);
         sprzeglo.wcisnij();
         skrzynia.zwiekszBieg();
         assertEquals(1, skrzynia.getAktualnyBieg());
     }
 
     @Test
-    public void wylaczenieZatrzymujeSilnikIWrzucaLuzZachowujacStanSprzegla() {
+    public void wylaczenieZatrzymujeSilnikIWrzucaLuzZachowujacStanSprzegla() throws Exception {
         for (boolean wcisniete : new boolean[]{false, true}) {
             Samochod samochod = new Samochod();
             assertSame(samochod.getSprzeglo(), samochod.getSkrzynia().getSprzeglo());

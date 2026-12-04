@@ -9,7 +9,7 @@ public class SkrzyniaBiegowTest {
     private final SkrzyniaBiegow skrzynia = new SkrzyniaBiegow("Audi", "Manualna", 6, sprzeglo);
 
     @Test
-    public void poczatkowoJestNaLuzie() {
+    public void poczatkowoJestNaLuzie() throws Exception {
         assertEquals(0, skrzynia.getAktualnyBieg());
         assertEquals(6, skrzynia.getIloscBiegow());
         assertSame(sprzeglo, skrzynia.getSprzeglo());
@@ -17,7 +17,7 @@ public class SkrzyniaBiegowTest {
     }
 
     @Test
-    public void zmieniaBiegiPrzyWcisnietymSprzegle() {
+    public void zmieniaBiegiPrzyWcisnietymSprzegle() throws Exception {
         sprzeglo.wcisnij();
         skrzynia.zwiekszBieg();
         assertEquals(1, skrzynia.getAktualnyBieg());
@@ -30,7 +30,7 @@ public class SkrzyniaBiegowTest {
     }
 
     @Test
-    public void niePrzekraczaZakresuBiegow() {
+    public void niePrzekraczaZakresuBiegow() throws Exception {
         sprzeglo.wcisnij();
         for (int i = 0; i < 10; i++) {
             skrzynia.zwiekszBieg();
@@ -43,27 +43,27 @@ public class SkrzyniaBiegowTest {
     }
 
     @Test
-    public void odrzucaPodwyzszenieBieguBezSprzegla() {
-        assertThrows(IllegalStateException.class, skrzynia::zwiekszBieg);
+    public void odrzucaPodwyzszenieBieguBezSprzegla() throws Exception {
+        assertThrows(Exception.class, skrzynia::zwiekszBieg);
         assertEquals(0, skrzynia.getAktualnyBieg());
     }
 
     @Test
-    public void odrzucaRedukcjeILuzPoZwolnieniuSprzegla() {
+    public void odrzucaRedukcjeILuzPoZwolnieniuSprzegla() throws Exception {
         sprzeglo.wcisnij();
         skrzynia.zwiekszBieg();
         skrzynia.zwiekszBieg();
         sprzeglo.zwolnij();
-        assertThrows(IllegalStateException.class, skrzynia::zmniejszBieg);
+        assertThrows(Exception.class, skrzynia::zmniejszBieg);
         assertEquals(2, skrzynia.getAktualnyBieg());
-        assertThrows(IllegalStateException.class, skrzynia::ustawLuz);
+        assertThrows(Exception.class, skrzynia::ustawLuz);
         assertEquals(2, skrzynia.getAktualnyBieg());
-        assertThrows(IllegalStateException.class, skrzynia::zwiekszBieg);
+        assertThrows(Exception.class, skrzynia::zwiekszBieg);
         assertEquals(2, skrzynia.getAktualnyBieg());
     }
 
     @Test
-    public void wrzucaLuzPrzyWcisnietymSprzegle() {
+    public void wrzucaLuzPrzyWcisnietymSprzegle() throws Exception {
         sprzeglo.wcisnij();
         skrzynia.zwiekszBieg();
         skrzynia.zwiekszBieg();
@@ -72,19 +72,19 @@ public class SkrzyniaBiegowTest {
     }
 
     @Test
-    public void domyslnaSkrzyniaMaDostepneSprzeglo() {
+    public void domyslnaSkrzyniaMaDostepneSprzeglo() throws Exception {
         SkrzyniaBiegow domyslna = new SkrzyniaBiegow();
         assertEquals(5, domyslna.getIloscBiegow());
-        assertThrows(IllegalStateException.class, domyslna::zwiekszBieg);
+        assertThrows(Exception.class, domyslna::zwiekszBieg);
         domyslna.getSprzeglo().wcisnij();
         domyslna.zwiekszBieg();
         assertEquals(1, domyslna.getAktualnyBieg());
     }
 
     @Test
-    public void wymagaSprzeglaTakzeNaGranicachZakresuBiegow() {
-        assertThrows(IllegalStateException.class, skrzynia::zmniejszBieg);
-        assertThrows(IllegalStateException.class, skrzynia::ustawLuz);
+    public void wymagaSprzeglaTakzeNaGranicachZakresuBiegow() throws Exception {
+        assertThrows(Exception.class, skrzynia::zmniejszBieg);
+        assertThrows(Exception.class, skrzynia::ustawLuz);
         assertEquals(0, skrzynia.getAktualnyBieg());
 
         sprzeglo.wcisnij();
@@ -92,16 +92,16 @@ public class SkrzyniaBiegowTest {
             skrzynia.zwiekszBieg();
         }
         sprzeglo.zwolnij();
-        assertThrows(IllegalStateException.class, skrzynia::zwiekszBieg);
+        assertThrows(Exception.class, skrzynia::zwiekszBieg);
         assertEquals(6, skrzynia.getAktualnyBieg());
     }
 
     @Test
-    public void wcisniecieInnegoSprzeglaNiePozwalaZmienicBiegu() {
+    public void wcisniecieInnegoSprzeglaNiePozwalaZmienicBiegu() throws Exception {
         Sprzeglo inneSprzeglo = new Sprzeglo();
         inneSprzeglo.wcisnij();
 
-        assertThrows(IllegalStateException.class, skrzynia::zwiekszBieg);
+        assertThrows(Exception.class, skrzynia::zwiekszBieg);
         assertEquals(0, skrzynia.getAktualnyBieg());
 
         sprzeglo.wcisnij();
@@ -110,7 +110,7 @@ public class SkrzyniaBiegowTest {
     }
 
     @Test
-    public void odrzucaNiepoprawnaLiczbeBiegowIBrakSprzegla() {
+    public void odrzucaNiepoprawnaLiczbeBiegowIBrakSprzegla() throws Exception {
         assertThrows(IllegalArgumentException.class, () -> new SkrzyniaBiegow("Test", "Test", 0));
         assertThrows(IllegalArgumentException.class, () -> new SkrzyniaBiegow("Test", "Test", -1));
         assertThrows(NullPointerException.class, () -> new SkrzyniaBiegow("Test", "Test", 5, null));

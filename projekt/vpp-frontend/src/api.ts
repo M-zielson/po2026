@@ -28,7 +28,34 @@ export function simulate(body: SimulationRequest, fetchFn: Fetch = fetch): Promi
   })
 }
 
+/** Plik pobrany z serwera: treść i nazwa z nagłówka Content-Disposition. */
+export interface DownloadedFile {
+  blob: Blob
+  filename: string
+}
+
+/**
+ * POST /api/simulate/csv – ta sama doba jako plik CSV: wyniki kwadransów i kolumna events z dziennikiem.
+ * Serwer liczy dobę od nowa; przy tym samym zapytaniu wynik jest ten sam co w panelu.
+ */
+export async function downloadCsv(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<DownloadedFile> {
+  const response = await send(fetchFn, '/api/simulate/csv', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `wynik-${body.date}.csv`
+  return { blob: await response.blob(), filename }
+}
+
 async function request<T>(fetchFn: Fetch, url: string, init?: RequestInit): Promise<T> {
+  const response = await send(fetchFn, url, init)
+  return (await response.json()) as T
+}
+
+/** Wysyła zapytanie; brak połączenia i kod błędu zamienia na ApiError. */
+async function send(fetchFn: Fetch, url: string, init?: RequestInit): Promise<Response> {
   let response: Response
   try {
     response = await fetchFn(url, init)
@@ -38,7 +65,7 @@ async function request<T>(fetchFn: Fetch, url: string, init?: RequestInit): Prom
   if (!response.ok) {
     throw new ApiError(response.status, await errorMessage(response))
   }
-  return (await response.json()) as T
+  return response
 }
 
 async function errorMessage(response: Response): Promise<string> {

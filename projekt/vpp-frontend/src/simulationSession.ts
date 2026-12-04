@@ -36,6 +36,8 @@ export function updateResult(state: ResultState, action: Action): ResultState {
 export function useSimulationSession(panelOpen: boolean) {
   const [request, setRequest] = useState<SimulationRequest>(defaultRequest)
   const [result, dispatch] = useReducer(updateResult, initialResult)
+  /** Zapytanie, z którego powstał pokazany wynik (formularz mógł się od tej pory zmienić) – np. do pliku CSV. */
+  const [shownRequest, setShownRequest] = useState<SimulationRequest | null>(null)
   const started = useRef(false)
   const pending = useRef(false)
   const run = useCallback(async (parameters: SimulationRequest) => {
@@ -43,7 +45,9 @@ export function useSimulationSession(panelOpen: boolean) {
     pending.current = true
     dispatch({ type: 'start' })
     try {
-      dispatch({ type: 'success', response: await simulate(parameters) })
+      const response = await simulate(parameters)
+      setShownRequest(parameters)
+      dispatch({ type: 'success', response })
     } catch (error) {
       dispatch({ type: 'failure', error: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -58,7 +62,7 @@ export function useSimulationSession(panelOpen: boolean) {
     }
   }, [panelOpen, run])
 
-  return { ...result, request, setRequest, run, selectStep: (index: number) => dispatch({ type: 'select', index }) }
+  return { ...result, shownRequest, request, setRequest, run, selectStep: (index: number) => dispatch({ type: 'select', index }) }
 }
 
 export type SimulationSession = ReturnType<typeof useSimulationSession>

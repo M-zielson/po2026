@@ -412,7 +412,43 @@ package "vpp-data (pl.agh.po.vpp.data)" {
         class CsvExporter {
             + {static} COLUMNS : List<String>
             + write(r : SimulationResult, file : Path)
+            + write(r : SimulationResult, events : List<SimulationEvent>, file : Path)
             + write(r : SimulationResult, out : Writer)
+            + write(r : SimulationResult, events : List<SimulationEvent>, out : Writer)
+            ~ {static} quoted(field : String) : String
+        }
+    }
+
+    package "events" {
+        class EventLogListener {
+            + {static} GRID_THRESHOLD_KW : double
+            - events : List<SimulationEvent>
+            - gridDirection : int
+            - peakImport : StepResult
+            --
+            + onStep(s : StepResult)
+            + onBatteryFull(t : Instant)
+            + onBatteryEmpty(t : Instant)
+            + onExportLimitReached(t : Instant)
+            + onFinished(r : SimulationResult)
+            + events() : List<SimulationEvent>
+        }
+        class SimulationEvent <<record>> {
+            time : Instant
+            type : EventType
+            description : String
+            --
+            + {static} of(time : Instant, type : EventType) : SimulationEvent
+        }
+        enum EventType {
+            BATTERY_FULL
+            BATTERY_EMPTY
+            EXPORT_LIMIT
+            GRID_IMPORT_START
+            GRID_EXPORT_START
+            PEAK_IMPORT
+            --
+            + label() : String
         }
     }
 
@@ -456,6 +492,10 @@ PriceProvider <|.. SyntheticPriceProvider
 PriceProvider <|.. CsvPriceProvider
 SimulationService ..> CsvPriceProvider : --prices-csv
 CsvExporter ..> SimulationResult
+CsvExporter ..> SimulationEvent : kolumna events
+SimulationListener <|.. EventLogListener
+EventLogListener ..> SimulationEvent : <<create>>
+SimulationEvent --> EventType
 MetricsCalculator ..> SimulationResult
 MetricsCalculator ..> DayMetrics : <<create>>
 
@@ -498,6 +538,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
     class SimulationResponse <<record>> {
         result : SimulationResult
         metrics : DayMetrics
+        events : List<SimulationEvent>
     }
     class WebServer <<final>> {
         - service : SimulationService
@@ -505,6 +546,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         + stop()
         GET /api/estate
         POST /api/simulate
+        POST /api/simulate/csv
     }
     enum WeatherSource {
         OPENMETEO
@@ -525,6 +567,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
     }
     class ConsoleMetricsFormatter <<final>> {
         + {static} format(m : DayMetrics) : String
+        + {static} formatEvents(e : List<SimulationEvent>, zone : ZoneId) : String
     }
 }
 
@@ -555,12 +598,23 @@ SimulationRequest --> WeatherSource
 SimulationRequest ..> OperatorSettings : <<create>>
 SimulationResponse --> SimulationResult
 SimulationResponse --> DayMetrics
+SimulationResponse *-- "0..*" SimulationEvent
+SimulationService ..> EventLogListener : <<create>> na każdą dobę
+WebServer ..> CsvExporter : /api/simulate/csv
+ConsoleMetricsFormatter ..> SimulationEvent
 ConsoleMetricsFormatter ..> DayMetrics
 DaySimulator ..> SimulationResult : <<create>>
 
 note bottom of EngineDaySimulator
   Adapter silnika M2: budynki, PV, wiatrak,
   bateria, strategia regułowa i GRID.
+end note
+
+note bottom of EventLogListener
+  Wzorzec Observer: dziennik doby słucha silnika obok paska postępu.
+  Magazyn pełny / pusty i limit eksportu – z powiadomień silnika;
+  zmiana kierunku wymiany z siecią (próg 1 kW) – z onStep;
+  szczyt poboru – w onFinished.
 end note
 
 note bottom of SyntheticPriceProvider

@@ -1,0 +1,71 @@
+@startuml
+title Sekwencja - dziennik zdarzeń doby i pobranie CSV (M3, wzorzec Observer)
+autonumber
+
+actor Operator
+participant "Panel operatora\n(EventLog.tsx)" as Panel
+participant "WebServer\n(vpp-app)" as Server
+participant "SimulationService\n(vpp-app)" as Service
+participant "Simulation\n(vpp-engine)" as Engine
+participant "EventLogListener\n(vpp-data)" as Log
+participant "CsvExporter\n(vpp-data)" as Csv
+
+== Doba z dziennikiem ==
+Operator -> Panel : Symuluj
+Panel -> Server : POST /api/simulate
+Server -> Service : simulate(request, [])
+Service -> Log ** : new EventLogListener()
+note right of Log
+  Nowy dziennik dla każdej doby –
+  serwis zostaje bezstanowy.
+end note
+Service -> Engine : run(timeline) ze słuchaczami [dziennik]
+loop każdy kwadrans
+    Engine -> Log : onStep(krok)
+    alt |gridKw| > 1 kW i kierunek inny niż ostatnio
+        Log -> Log : GRID_IMPORT_START / GRID_EXPORT_START
+    end
+    opt magazyn właśnie się zapełnił / rozładował
+        Engine -> Log : onBatteryFull(czas) / onBatteryEmpty(czas)
+    end
+    opt eksport obcięty do limitu (gdy silnik obsłuży limit)
+        Engine -> Log : onExportLimitReached(czas)
+        note right of Log : kolejne kwadranse z limitem\nto jedno zdarzenie
+    end
+end
+Engine -> Log : onFinished(result)
+Log -> Log : PEAK_IMPORT – kwadrans z największym poborem
+Engine --> Service : SimulationResult
+Service -> Log : events()
+Log --> Service : zdarzenia posortowane po czasie
+Service --> Server : SimulationResponse(result, metrics, events)
+Server --> Panel : 200 JSON
+Panel --> Operator : lista „17:45 · Magazyn rozładowany”
+
+== Przejście do chwili zdarzenia ==
+Operator -> Panel : klik zdarzenia
+Panel -> Panel : selectStep(indeks kwadransu)
+note right of Panel
+  Wspólna sesja: panel i makieta 3D
+  pokazują ten sam kwadrans.
+end note
+
+== Pobierz CSV ==
+Operator -> Panel : Pobierz CSV
+Panel -> Server : POST /api/simulate/csv\n(zapytanie, z którego powstał pokazany wynik)
+Server -> Service : simulate(request, [])
+note right of Service
+  Doba liczona od nowa: ten sam seed i pogoda
+  z cache dają ten sam wynik, więc serwer
+  niczego między zapytaniami nie przechowuje.
+end note
+Service --> Server : SimulationResponse
+Server -> Csv : write(result, events, writer)
+Csv --> Server : wiersz na kwadrans + kolumna events
+Server --> Panel : 200 text/csv\nContent-Disposition: wynik-<data>.csv
+Panel --> Operator : zapisany plik
+alt złe zapytanie / brak pogody
+    Server --> Panel : 400 / 503 {"error": "..."}
+    Panel --> Operator : „Nie udało się pobrać pliku: ...”
+end
+@enduml

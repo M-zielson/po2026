@@ -20,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -355,5 +356,59 @@ class WebServerTest {
 
         assertThat(response.statusCode()).isEqualTo(500);
         assertThat(body(response).get("error").asText()).isEqualTo("Wewnętrzny błąd serwera");
+    }
+
+    // ---------- dziennik zdarzeń i plik CSV ----------
+
+    @Test
+    void dziennikZdarzenWOdpowiedzi() throws Exception {
+        startWithEngine();
+
+        JsonNode response = body(post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "openmeteo", "seed": 42}"""));
+
+        JsonNode events = response.get("events");
+        assertThat(events).isNotEmpty();
+        List<String> stepTimes = new ArrayList<>();
+        response.get("result").get("steps").forEach(step -> stepTimes.add(step.get("time").asText()));
+        events.forEach(event -> {
+            assertThat(stepTimes).contains(event.get("time").asText());
+            assertThat(event.get("type").asText()).isNotBlank();
+            assertThat(event.get("description").asText()).isNotBlank();
+        });
+        List<String> types = new ArrayList<>();
+        events.forEach(event -> types.add(event.get("type").asText()));
+        assertThat(types).contains("PEAK_IMPORT");
+    }
+
+    @Test
+    void plikCsvDobyDoPobrania() throws Exception {
+        startWithEngine();
+        String request = """
+                {"date": "2025-06-21", "weather": "openmeteo", "seed": 42}""";
+
+        HttpResponse<String> response = post("/api/simulate/csv", request);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(type -> assertThat(type).startsWith("text/csv"));
+        assertThat(response.headers().firstValue("Content-Disposition"))
+                .hasValue("attachment; filename=\"wynik-2025-06-21.csv\"");
+        List<String> lines = response.body().lines().toList();
+        assertThat(lines).hasSize(1 + 96);
+        assertThat(lines.getFirst()).startsWith("time,").endsWith(",events");
+        assertThat(lines.get(1)).startsWith("2025-06-21T00:00+02:00,");
+        // każde zdarzenie z odpowiedzi JSON jest w pliku
+        JsonNode events = body(post("/api/simulate", request)).get("events");
+        events.forEach(event -> assertThat(response.body()).contains(event.get("description").asText()));
+    }
+
+    @Test
+    void bledneZapytanieOPlikCsvTo400JakoJson() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate/csv", "{\"weather\": \"synthetic\"}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).isNotBlank();
     }
 }

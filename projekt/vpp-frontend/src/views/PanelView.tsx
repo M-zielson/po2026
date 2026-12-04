@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { batteryWasActive, type ChartSeries } from '../chartData'
 import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
+import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
 import type { SimulationSession } from '../simulationSession'
 import type { EstateConfig, StrategyType, WeatherSource } from '../types'
@@ -19,13 +20,13 @@ function usePrefersDark(): boolean {
   return dark
 }
 
-/** Panel operatora: wybór dnia, pogody i strategii, karty KPI i trzy wykresy doby. */
+/** Panel operatora: wybór dnia, pogody i strategii, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
 export function PanelView({ estate, session, series }: {
   estate: EstateConfig
   session: SimulationSession
   series: ChartSeries | null
 }) {
-  const { request, setRequest, response, loading, error, run } = session
+  const { request, setRequest, response, loading, error, run, shownRequest, index, selectStep } = session
   const { date, weather, strategy } = request
   const colors = usePrefersDark() ? DARK : LIGHT
   const charts = useMemo(
@@ -79,6 +80,8 @@ export function PanelView({ estate, session, series }: {
             {estate.name}, doba {shownDate} ({series.labels.length} kroków po 15 min)
           </p>
           <KpiCards metrics={response.metrics} />
+          <EventLog response={response} request={shownRequest} labels={series.labels}
+            index={index} onSelect={selectStep} />
 
           <h3>Moc osiedla</h3>
           <Chart option={charts.power} label="Wykres mocy osiedla w ciągu doby" />

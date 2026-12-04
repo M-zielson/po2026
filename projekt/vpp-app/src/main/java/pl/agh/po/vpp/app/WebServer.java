@@ -11,9 +11,12 @@ import io.javalin.http.Context;
 import io.javalin.http.staticfiles.Location;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import pl.agh.po.vpp.data.export.CsvExporter;
 import pl.agh.po.vpp.domain.InvalidEstateException;
 import pl.agh.po.vpp.domain.WeatherUnavailableException;
 
+import java.io.IOException;
+import java.io.StringWriter;
 import java.util.List;
 
 /**
@@ -21,7 +24,11 @@ import java.util.List;
  * <ul>
  *   <li>{@code /} – zbudowany frontend (moduł vpp-frontend, katalog {@code public/} w jarze),</li>
  *   <li>{@code GET /api/estate} – opis osiedla ({@link pl.agh.po.vpp.domain.EstateConfig}),</li>
- *   <li>{@code POST /api/simulate} – jedna doba: {@link SimulationRequest} → {@link SimulationResponse}.</li>
+ *   <li>{@code POST /api/simulate} – jedna doba: {@link SimulationRequest} → {@link SimulationResponse}
+ *       (wyniki, metryki i dziennik zdarzeń),</li>
+ *   <li>{@code POST /api/simulate/csv} – ta sama doba jako plik CSV do pobrania ({@link CsvExporter}: wyniki
+ *       kwadransów i kolumna {@code events} z dziennikiem). Doba jest liczona od nowa; przy tym samym
+ *       zapytaniu wynik jest taki sam (stały seed, pogoda z cache), więc serwer niczego nie przechowuje.</li>
  * </ul>
  * Błędy wracają jako JSON {@code {"error": "..."}} z kodem: 400 złe zapytanie albo ustawienia,
  * których silnik nie obsługuje; 503 brak pogody; 500 błąd silnika lub konfiguracji.
@@ -35,6 +42,7 @@ public final class WebServer {
 
     private static final Logger log = LoggerFactory.getLogger(WebServer.class);
     private static final String JSON = "application/json; charset=utf-8";
+    private static final String CSV = "text/csv; charset=utf-8";
     /** Katalog w jarze ze zbudowaną stroną (vpp-frontend). */
     static final String FRONTEND_DIRECTORY = "/public";
 
@@ -78,7 +86,8 @@ public final class WebServer {
             log.warn("Brak zbudowanego frontendu w jarze ({}) – działa tylko API", FRONTEND_DIRECTORY);
         }
         config.routes.get("/api/estate", ctx -> json(ctx, 200, service.estate()));
-        config.routes.post("/api/simulate", this::simulate);
+        config.routes.post("/api/simulate", ctx -> simulate(ctx, response -> json(ctx, 200, response)));
+        config.routes.post("/api/simulate/csv", ctx -> simulate(ctx, response -> csv(ctx, response)));
         config.routes.error(404, "*", ctx -> {
             if (ctx.path().startsWith("/api")) {
                 error(ctx, 404, "Nie ma takiego adresu API: " + ctx.method() + " " + ctx.path());
@@ -90,7 +99,14 @@ public final class WebServer {
         });
     }
 
-    private void simulate(Context ctx) throws JsonProcessingException {
+    /** Co zrobić z policzoną dobą: odesłać JSON albo plik CSV. */
+    @FunctionalInterface
+    private interface ResponseWriter {
+        void write(SimulationResponse response) throws IOException;
+    }
+
+    /** Wspólne dla obu tras: odczyt zapytania, policzenie doby i zamiana wyjątków na kody HTTP. */
+    private void simulate(Context ctx, ResponseWriter writer) throws IOException {
         SimulationRequest request;
         try {
             request = mapper.readValue(ctx.body(), SimulationRequest.class);
@@ -100,7 +116,7 @@ public final class WebServer {
         }
 
         try {
-            json(ctx, 200, service.simulate(request, List.of()));
+            writer.write(service.simulate(request, List.of()));
         } catch (WeatherUnavailableException e) {
             error(ctx, 503, e.getMessage());
         } catch (InvalidEstateException e) {
@@ -113,6 +129,15 @@ public final class WebServer {
             log.error("Symulacja przerwana", e);
             error(ctx, 500, "Błąd symulacji: " + e.getMessage());
         }
+    }
+
+    private static void csv(Context ctx, SimulationResponse response) {
+        var out = new StringWriter();
+        new CsvExporter().write(response.result(), response.events(), out);
+        String file = "wynik-" + response.result().timeline().date() + ".csv";
+        ctx.status(200).contentType(CSV)
+                .header("Content-Disposition", "attachment; filename=\"" + file + "\"")
+                .result(out.toString());
     }
 
     private void json(Context ctx, int status, Object body) throws JsonProcessingException {

@@ -152,3 +152,77 @@ td {
   opacity: 0.6;
   transition: opacity 0.2s;
 }
+
+/* ---------- dziennik doby ---------- */
+
+.event-log-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.event-log-heading h3 {
+  margin: 0;
+}
+
+.event-list {
+  /* typowa doba (ok. 8 zdarzeń) mieści się bez przewijania */
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.event-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.event-list button:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.event-list button[aria-current] {
+  background: var(--bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.event-list button:disabled {
+  cursor: default;
+}
+
+.event-list time {
+  min-width: 3.2em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.event-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.event-battery { background: #16a34a; }
+.event-battery-empty { background: #d97706; }
+.event-import { background: #dc2626; }
+.event-export { background: #2563eb; }
+.event-peak { background: #7f1d1d; }
+.event-limit { background: #7c3aed; }

@@ -87,7 +87,7 @@ public final class Main {
         return options.serve() ? serve(service, options, out, err) : simulateDay(service, options, out, err);
     }
 
-    /** Tryb konsolowy: jedna doba, pasek postępu, metryki i plik CSV. */
+    /** Tryb konsolowy: jedna doba, pasek postępu, metryki, dziennik zdarzeń i plik CSV. */
     private static int simulateDay(SimulationService service, CliOptions options, PrintStream out, PrintStream err) {
         EstateConfig estate = service.estate();
         try {
@@ -103,10 +103,11 @@ public final class Main {
                     new SimulationRequest(options.date(), options.weather(), options.seed(), options.strategy(),
                             null, List.of(), null), listeners);
 
-            new CsvExporter().write(response.result(), options.outputFile());
+            new CsvExporter().write(response.result(), response.events(), options.outputFile());
             log.info("Zapisano {} kroków do {}", response.result().steps().size(), options.outputFile());
 
             out.println(ConsoleMetricsFormatter.format(response.metrics()));
+            out.println(ConsoleMetricsFormatter.formatEvents(response.events(), timeline.zone()));
             out.println("Zapisano: " + options.outputFile());
             return EXIT_OK;
         } catch (InvalidEstateException | UncheckedIOException e) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, getEstate, simulate, type Fetch } from './api'
+import { ApiError, downloadCsv, getEstate, simulate, type Fetch } from './api'
 
 /** Udawany fetch: zapamiętuje zapytanie i zwraca podaną odpowiedź. */
 function fakeFetch(status: number, body: unknown) {
@@ -54,5 +54,36 @@ describe('klient API', () => {
     }
 
     await expect(getEstate(failing)).rejects.toThrow('vpp-app.jar --serve')
+  })
+
+  it('POST /api/simulate/csv zwraca plik z nazwą z nagłówka', async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    const fetchFn: Fetch = async (url, init) => {
+      calls.push({ url, init })
+      return new Response('time,events\n2025-06-21T00:00+02:00,\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="wynik-2025-06-21.csv"' },
+      })
+    }
+
+    const file = await downloadCsv({ date: '2025-06-21', weather: 'synthetic', seed: 7 }, fetchFn)
+
+    expect(calls[0].url).toBe('/api/simulate/csv')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ date: '2025-06-21', weather: 'synthetic', seed: 7 })
+    expect(file.filename).toBe('wynik-2025-06-21.csv')
+    expect(await file.blob.text()).toContain('time,events')
+  })
+
+  it('plik CSV bez nagłówka z nazwą dostaje nazwę od daty', async () => {
+    const fetchFn: Fetch = async () => new Response('time\n', { status: 200 })
+
+    expect((await downloadCsv({ date: '2025-10-18' }, fetchFn)).filename).toBe('wynik-2025-10-18.csv')
+  })
+
+  it('błąd przy pobieraniu CSV to ApiError z komunikatem serwera', async () => {
+    const { fetchFn } = fakeFetch(400, { error: 'Pole date jest wymagane' })
+
+    await expect(downloadCsv({ date: '' }, fetchFn)).rejects.toThrow('Pole date jest wymagane')
   })
 })

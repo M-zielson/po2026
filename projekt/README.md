@@ -240,10 +240,35 @@ na krok (zwykle 96 wierszy). Separator przecinek, kropka dziesiętna, kodowanie 
 | `wind_ms` | prędkość wiatru na 80 m [m/s] |
 | `temperature_c` | temperatura powietrza [°C] |
 | `cloud_pct` | zachmurzenie [%] |
+| `events` | zdarzenia z [dziennika doby](#dziennik-zdarzeń-doby) w tym kwadransie, rozdzielone `; `; zwykle puste |
+
+Pole `events` z przecinkiem (np. `"Szczyt poboru z sieci: 42,3 kW"`) jest w cudzysłowie, zgodnie z RFC 4180 –
+Excel i biblioteki CSV czytają je jako jedną kolumnę.
 
 Przesunięcie strefy w kolumnie `time` sprawia, że w dniu zmiany czasu powtórzona godzina 02:00–03:00
 jest jednoznaczna (`02:15+02:00` i `02:15+01:00`). W polskim Excelu plik otwiera się przez
 *Dane → Z tekstu/CSV* (separator: przecinek).
+
+## Dziennik zdarzeń doby
+
+Dziennik zbiera najważniejsze chwile doby, np. „17:45 Magazyn rozładowany”. Robi to klasa
+`EventLogListener` z `vpp-data` – **słuchacz symulacji (wzorzec Observer)**: implementuje
+`SimulationListener` z kontraktu, a silnik powiadamia go o każdym kroku tak samo jak pasek postępu
+w konsoli. `SimulationService` tworzy nowy dziennik dla każdej doby, więc dostaje go i API, i tryb konsolowy.
+
+| Zdarzenie (`EventType`) | Skąd | Kiedy |
+|---|---|---|
+| `BATTERY_FULL` | `onBatteryFull` silnika | magazyn właśnie się zapełnił |
+| `BATTERY_EMPTY` | `onBatteryEmpty` silnika | magazyn właśnie się rozładował |
+| `EXPORT_LIMIT` | `onExportLimitReached` silnika | eksport obcięty do limitu operatora; kilka kwadransów z rzędu to jedno zdarzenie (silnik zgłosi to, gdy obsłuży limit) |
+| `GRID_IMPORT_START` | `onStep` | osiedle zaczyna pobierać z sieci po okresie oddawania |
+| `GRID_EXPORT_START` | `onStep` | osiedle zaczyna oddawać do sieci po okresie poboru |
+| `PEAK_IMPORT` | `onFinished` | kwadrans z największym poborem z sieci, z mocą w opisie |
+
+Wymiana z siecią poniżej **1 kW** w obie strony liczy się jako „bez wymiany” i nie zmienia kierunku –
+dzięki temu drobne wahania wokół zera nie zaśmiecają dziennika. Pierwszy kwadrans doby tylko ustala
+stan początkowy (pobór o północy nie jest „początkiem poboru”). Czas zdarzenia to początek kwadransu,
+w którym zaszło – ten sam co `StepResult.time`.
 
 ## Metryki doby (KPI)
 
@@ -294,7 +319,8 @@ Budowanie tworzy też jeden plik wykonywalny ze wszystkimi zależnościami i zbu
 
 Tryb konsolowy liczy jedną dobę osiedla – domyślnie z prawdziwą pogodą z Open-Meteo (przez cache),
 albo z pogodą syntetyczną. Ceny pochodzą z seeda lub pliku CSV. Program rysuje pasek postępu i wypisuje metryki doby (energia, samowystarczalność, koszt – patrz
-[Metryki doby](#metryki-doby-kpi)) i zapisuje wyniki do CSV. Uruchamiamy z
+[Metryki doby](#metryki-doby-kpi)), dziennik doby (patrz [Dziennik zdarzeń doby](#dziennik-zdarzeń-doby))
+i zapisuje wyniki do CSV. Uruchamiamy z
 katalogu `projekt/`, bo stamtąd liczona jest domyślna ścieżka do `data/estate.json`:
 
 ```bash
@@ -438,10 +464,20 @@ Liczy jedną dobę. Wymagana jest tylko data; pozostałe pola mają wartości do
 | `outages` | lista awarii `{assetId, from, to}` | brak |
 | `exportLimitKw` | limit eksportu [kW] | brak limitu |
 
-Odpowiedź: `{"result": SimulationResult, "metrics": DayMetrics}` – wszystkie kroki doby z mocą
-każdego elementu (`result.steps[].flows`) do wykresów i sceny oraz metryki do kart KPI
-(patrz [Metryki doby](#metryki-doby-kpi)). Czas w formacie ISO-8601 UTC, krok jako `PT15M`.
+Odpowiedź: `{"result": SimulationResult, "metrics": DayMetrics, "events": [...]}` – wszystkie kroki doby
+z mocą każdego elementu (`result.steps[].flows`) do wykresów i sceny, metryki do kart KPI
+(patrz [Metryki doby](#metryki-doby-kpi)) i dziennik doby w kolejności czasu, np.
+`{"time": "2025-06-21T15:45:00Z", "type": "BATTERY_EMPTY", "description": "Magazyn rozładowany"}`
+(patrz [Dziennik zdarzeń doby](#dziennik-zdarzeń-doby)). Czas w formacie ISO-8601 UTC, krok jako `PT15M`.
 Na dniu z cache odpowiedź trwa ok. 0,1 s (wymaganie z planu: poniżej 2 s – sprawdza to test).
+
+### `POST /api/simulate/csv`
+
+Ta sama doba jako plik do pobrania: treść zapytania jak w `POST /api/simulate`, odpowiedź `text/csv`
+z nagłówkiem `Content-Disposition: attachment; filename="wynik-<data>.csv"`, w formacie z sekcji
+[Format pliku CSV](#format-pliku-csv-z-wynikami) (z kolumną `events`). Serwer liczy dobę od nowa –
+przy tym samym zapytaniu wynik jest ten sam (stały seed, pogoda z cache), więc niczego nie przechowuje
+między zapytaniami. Błędy jak niżej, jako JSON.
 
 ### Błędy
 
@@ -596,6 +632,12 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   od razu liczy dzień 2025-06-21 (zapisany w repo, więc działa bez internetu).
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
+
+![Dziennik doby pod kartami KPI – zaznaczone zdarzenie 19:30](docs/img/dziennik-doby.png)
+
+- **Dziennik doby** pod kartami: zdarzenia z godziną i kolorową kropką według rodzaju. Kliknięcie zdarzenia
+  przenosi panel (i makietę) do jego kwadransa. Przycisk **Pobierz CSV** zapisuje wyniki wszystkich
+  kwadransów z dziennikiem w jednym pliku – dla doby, która jest na ekranie, nawet jeśli formularz zmieniono.
 - Wybierz kwadrans i obiekt, aby odczytać jego produkcję i pobór. Panel i makieta zachowują
   ten sam wynik, czas i obiekt przy przełączaniu zakładek. Po przeliczeniu doby czas wraca
   do pierwszego kwadransa. Odświeżenie strony rozpoczyna nową sesję.
@@ -621,7 +663,8 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-symulacja-dnia.puml`](uml/02-sekwencja-symulacja-dnia.puml) | przebieg symulacji jednej doby krok po kroku |
 | [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez symulację, do pliku CSV i podsumowania |
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
-| [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami i metrykami, kody błędów |
+| [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem, kody błędów |
+| [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
 | [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn), słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |

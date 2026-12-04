@@ -1,5 +1,6 @@
 package pl.agh.po.vpp.app;
 
+import pl.agh.po.vpp.data.events.EventLogListener;
 import pl.agh.po.vpp.data.metrics.MetricsCalculator;
 import pl.agh.po.vpp.data.price.SyntheticPriceProvider;
 import pl.agh.po.vpp.data.price.CsvPriceProvider;
@@ -14,11 +15,13 @@ import pl.agh.po.vpp.domain.Timeline;
 import pl.agh.po.vpp.domain.WeatherProvider;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Policzenie jednej doby osiedla razem z metrykami – wspólne dla trybu konsolowego i serwera HTTP.
- * Składa gotowe części: pogodę (prawdziwą z cache albo syntetyczną), ceny, silnik i {@link MetricsCalculator}.
+ * Składa gotowe części: pogodę (prawdziwą z cache albo syntetyczną), ceny, silnik, {@link MetricsCalculator}
+ * i dziennik zdarzeń ({@link EventLogListener}, nowy dla każdej doby).
  * Obiekt nie ma zmieniającego się stanu, więc serwer może go używać w wielu zapytaniach naraz.
  */
 public class SimulationService {
@@ -68,9 +71,13 @@ public class SimulationService {
      */
     public SimulationResponse simulate(SimulationRequest request, List<SimulationListener> listeners) {
         Timeline timeline = Timeline.of(request.date(), estate.location().zone());
+        // Dziennik słucha zawsze, obok słuchaczy z zewnątrz (np. paska postępu w konsoli).
+        var eventLog = new EventLogListener();
+        List<SimulationListener> all = new ArrayList<>(listeners);
+        all.add(eventLog);
         SimulationResult result = simulator.simulate(estate, timeline, request.operatorSettings(),
-                weatherFor(request), filePrices != null ? filePrices : new SyntheticPriceProvider(request.seed()), listeners);
-        return new SimulationResponse(result, metrics.calculate(result));
+                weatherFor(request), filePrices != null ? filePrices : new SyntheticPriceProvider(request.seed()), all);
+        return new SimulationResponse(result, metrics.calculate(result), eventLog.events());
     }
 
     private WeatherProvider weatherFor(SimulationRequest request) {

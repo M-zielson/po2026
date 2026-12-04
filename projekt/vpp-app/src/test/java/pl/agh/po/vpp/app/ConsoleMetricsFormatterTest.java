@@ -1,7 +1,13 @@
 package pl.agh.po.vpp.app;
 
 import org.junit.jupiter.api.Test;
+import pl.agh.po.vpp.data.events.EventType;
+import pl.agh.po.vpp.data.events.SimulationEvent;
 import pl.agh.po.vpp.data.metrics.DayMetrics;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,5 +32,23 @@ class ConsoleMetricsFormatterTest {
         String text = ConsoleMetricsFormatter.format(metrics(0.0, null));
 
         assertThat(text).contains("Samowystarczalność: 0.0%", "Autokonsumpcja: —");
+    }
+
+    @Test
+    void dziennikZGodzinamiWCzasieLokalnym() {
+        var events = List.of(
+                SimulationEvent.of(Instant.parse("2026-11-13T09:30:00Z"), EventType.GRID_EXPORT_START),
+                SimulationEvent.of(Instant.parse("2026-11-13T16:45:00Z"), EventType.BATTERY_EMPTY));
+
+        String text = ConsoleMetricsFormatter.formatEvents(events, ZoneId.of("Europe/Warsaw"));
+
+        assertThat(text.lines()).containsExactly(
+                "Dziennik doby:", "  10:30  Początek oddawania do sieci", "  17:45  Magazyn rozładowany");
+    }
+
+    @Test
+    void pustyDziennik() {
+        assertThat(ConsoleMetricsFormatter.formatEvents(List.of(), ZoneId.of("Europe/Warsaw")))
+                .isEqualTo("Dziennik doby: brak zdarzeń");
     }
 }

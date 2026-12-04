@@ -135,8 +135,27 @@ export interface SimulationRequest {
   exportLimitKw?: number | null
 }
 
+/** Rodzaje zdarzeń w dzienniku doby (EventType w vpp-data). */
+export type EventType =
+  | 'BATTERY_FULL'
+  | 'BATTERY_EMPTY'
+  | 'EXPORT_LIMIT'
+  | 'GRID_IMPORT_START'
+  | 'GRID_EXPORT_START'
+  | 'PEAK_IMPORT'
+
+/** Zdarzenie z dziennika doby; time to początek kwadransu (ten sam co StepResult.time). */
+export interface SimulationEvent {
+  time: string
+  type: EventType
+  /** Opis po polsku, bez godziny. */
+  description: string
+}
+
 /** Odpowiedź POST /api/simulate */
 export interface SimulationResponse {
   result: SimulationResult
   metrics: DayMetrics
+  /** Dziennik zdarzeń doby w kolejności czasu. */
+  events: SimulationEvent[]
 }

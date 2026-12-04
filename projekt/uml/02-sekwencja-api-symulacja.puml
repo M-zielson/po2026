@@ -1,5 +1,5 @@
 @startuml
-title Sekwencja - POST /api/simulate: symulacja doby przez API (M2)
+title Sekwencja - POST /api/simulate: symulacja doby przez API (M2, dziennik zdarzeń M3)
 autonumber
 
 actor Operator
@@ -8,6 +8,7 @@ participant "WebServer\n(vpp-app, Javalin)" as Server
 participant "SimulationService\n(vpp-app)" as Service
 participant "WeatherProvider\n(cache + Open-Meteo\nalbo syntetyczna)" as Weather
 participant "DaySimulator:\nEngineDaySimulator\n(vpp-app → vpp-engine)" as Engine
+participant "EventLogListener\n(vpp-data)" as Log
 participant "MetricsCalculator\n(vpp-data)" as Metrics
 
 Operator -> Browser : wybiera dzień, pogodę, strategię
@@ -19,7 +20,8 @@ end
 
 Server -> Service : simulate(request)
 Service -> Service : Timeline.of(date, strefa osiedla)\nrequest.operatorSettings()
-Service -> Engine : simulate(estate, timeline, settings, weather, prices)
+Service -> Log ** : new EventLogListener()
+Service -> Engine : simulate(estate, timeline, settings, weather, prices,\n[słuchacze z zewnątrz…, dziennik])
 Engine -> Weather : weatherFor(timeline, location)
 alt brak pogody (bez internetu i spoza cache, za daleka przyszłość)
     Weather --> Engine : WeatherUnavailableException
@@ -37,6 +39,10 @@ else błąd wewnątrz silnika (np. niezgodny bilans)
     Service --> Server : IllegalStateException
     Server --> Browser : 500 {"error": "Błąd symulacji: ..."}
 end
+loop każdy kwadrans
+    Engine -> Log : onStep(krok), onBatteryFull / onBatteryEmpty
+end
+Engine -> Log : onFinished(result)
 Engine --> Service : SimulationResult (92, 96 lub 100 kwadransów)\nprzepływy obiektów oznaczone assetId z /api/estate
 Service -> Metrics : calculate(result)
 note right of Metrics
@@ -45,7 +51,9 @@ note right of Metrics
   są sumowane oddzielnie.
 end note
 Metrics --> Service : DayMetrics
-Service --> Server : SimulationResponse(result, metrics)
+Service -> Log : events()
+Log --> Service : List<SimulationEvent>
+Service --> Server : SimulationResponse(result, metrics, events)
 Server --> Browser : 200 JSON (w testach ok. 0,1 s, wymaganie: < 2 s)
-Browser --> Operator : wykresy i karty KPI
+Browser --> Operator : wykresy, karty KPI i dziennik doby
 @enduml

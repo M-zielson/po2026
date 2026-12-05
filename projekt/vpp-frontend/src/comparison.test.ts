@@ -19,7 +19,7 @@ const metrics = (m: Partial<DayMetrics>): DayMetrics => ({
 function day(steps: StepResult[], m: Partial<DayMetrics>): SimulationResponse {
   return {
     result: { timeline: { date: '2025-06-21', step: 'PT15M', zone: 'Europe/Warsaw' }, settings: {} as never, steps },
-    metrics: metrics(m), events: [],
+    metrics: metrics(m), events: [], priceSource: { origin: 'SYNTHETIC', note: null },
   }
 }
 

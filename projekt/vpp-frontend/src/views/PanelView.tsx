@@ -5,17 +5,18 @@ import { Chart } from '../components/Chart'
 import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
 import type { SimulationSession } from '../simulationSession'
-import type { EstateConfig, StrategyType, WeatherSource } from '../types'
+import { priceCaption, priceFallbackNotice } from '../prices'
+import type { EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
 import { usePrefersDark } from '../usePrefersDark'
 
-/** Panel operatora: wybór dnia, pogody i strategii, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
+/** Panel operatora: wybór dnia, pogody, cen i strategii, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
 export function PanelView({ estate, session, series }: {
   estate: EstateConfig
   session: SimulationSession
   series: ChartSeries | null
 }) {
   const { request, setRequest, response, loading, error, run, shownRequest, index, selectStep } = session
-  const { date, weather, strategy } = request
+  const { date, weather, prices, strategy } = request
   const colors = usePrefersDark() ? DARK : LIGHT
   const charts = useMemo(
     () =>
@@ -28,6 +29,7 @@ export function PanelView({ estate, session, series }: {
   )
 
   const shownDate = response?.result.timeline.date
+  const fallback = response && priceFallbackNotice(response.priceSource)
 
   return (
     <section className="panel">
@@ -49,6 +51,13 @@ export function PanelView({ estate, session, series }: {
           </select>
         </label>
         <label>
+          Ceny{' '}
+          <select value={prices} onChange={e => setRequest({ ...request, prices: e.target.value as PriceSource })}>
+            <option value="pse">rynkowe RCE (PSE)</option>
+            <option value="synthetic">syntetyczne</option>
+          </select>
+        </label>
+        <label>
           Strategia{' '}
           <select value={strategy} onChange={e => setRequest({ ...request, strategy: e.target.value as StrategyType })}>
             <option value="RULE_BASED">regułowa</option>
@@ -67,6 +76,7 @@ export function PanelView({ estate, session, series }: {
           <p className="muted">
             {estate.name}, doba {shownDate} ({series.labels.length} kroków po 15 min)
           </p>
+          {fallback && <p className="notice" role="status">{fallback}</p>}
           <KpiCards metrics={response.metrics} />
           <EventLog response={response} request={shownRequest} labels={series.labels}
             index={index} onSelect={selectStep} />
@@ -83,6 +93,7 @@ export function PanelView({ estate, session, series }: {
           <Chart option={charts.battery} height={220} label="Wykres stanu magazynu energii" />
 
           <h3>Cena energii i słońce</h3>
+          <p className="muted note">{priceCaption(response.priceSource)}</p>
           <Chart option={charts.conditions} height={220} label="Wykres ceny energii i promieniowania" />
         </div>
       )}

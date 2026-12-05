@@ -86,6 +86,8 @@ export interface Timeline {
 export type StrategyType = 'RULE_BASED' | 'PRICE_BASED'
 export type BatteryMode = 'AUTO' | 'CHARGE_NOW' | 'HOLD_FOR_EVENING'
 export type WeatherSource = 'openmeteo' | 'synthetic'
+/** Zamówione źródło cen: RCE z PSE (domyślnie) albo syntetyczne. */
+export type PriceSource = 'pse' | 'synthetic'
 
 export interface AssetOutage {
   assetId: string
@@ -133,6 +135,16 @@ export interface SimulationRequest {
   batteryMode?: BatteryMode
   outages?: AssetOutage[]
   exportLimitKw?: number | null
+  prices?: PriceSource
+}
+
+/** Rzeczywiste źródło cen doby (PriceInfo w vpp-app); może się różnić od zamówionego. */
+export type PriceOrigin = 'PSE_RCE' | 'SYNTHETIC' | 'CSV'
+
+export interface PriceInfo {
+  origin: PriceOrigin
+  /** Powód cen zapasowych (np. brak notowań RCE) albo nazwa pliku cen; null = brak uwag. */
+  note: string | null
 }
 
 /** Rodzaje zdarzeń w dzienniku doby (EventType w vpp-data). */
@@ -186,4 +198,6 @@ export interface SimulationResponse {
   metrics: DayMetrics
   /** Dziennik zdarzeń doby w kolejności czasu. */
   events: SimulationEvent[]
+  /** Skąd naprawdę pochodzą ceny tej doby. */
+  priceSource: PriceInfo
 }

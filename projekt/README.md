@@ -48,7 +48,7 @@ kontrakt w `vpp-domain`.
 |---|---|---|
 | `vpp-domain` | rekordy przepływające między modułami (`EstateConfig`, `OperatorSettings`, `Timeline`, `Conditions`, `StepResult`, `AssetFlow`…) i interfejsy (`WeatherProvider`, `PriceProvider`, `SimulationListener`, `DispatchStrategy`…) | – |
 | `vpp-engine` | modele elementów osiedla, magazyn, strategie sterowania, pętla symulacji | `vpp-domain` |
-| `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii, wczytywanie osiedla, metryki, eksport CSV | `vpp-domain` |
+| `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii (RCE z PSE, syntetyczne, CSV), wczytywanie osiedla, metryki, eksport CSV | `vpp-domain` |
 | `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP z API (`WebServer`, Javalin); później SSE i serwowanie frontendu | wszystkie powyższe |
 | `vpp-frontend` | strona w przeglądarce: panel operatora i widok osiedla (Vite, React, TypeScript); budowana przez Mavena do jara | API z `vpp-app` |
 
@@ -59,7 +59,7 @@ Kontrakt `vpp-domain` zmieniamy tylko osobnym Pull Requestem, który zatwierdzaj
 ```
 projekt/
 ├── pom.xml          parent Maven
-├── data/            estate.json, weather-cache/ (dni pogody do pracy bez internetu)
+├── data/            estate.json, weather-cache/ i price-cache/ (dni pogody i cen do pracy bez internetu)
 ├── uml/             diagramy PlantUML
 ├── vpp-domain/
 ├── vpp-engine/
@@ -220,6 +220,53 @@ w przeciwnym razie pobiera pogodę i zapisuje plik.
 Katalog `data/weather-cache/` jest w `.gitignore`, żeby dni pobierane przy zwykłej pracy nie
 zaśmiecały repo. Nowy dzień demo dodaje się jawnie: `git add -f projekt/data/weather-cache/...`.
 
+## Prawdziwe ceny (PSE RCE)
+
+`PseRcePriceProvider` z modułu `vpp-data` (pakiet `price`) pobiera **Rynkową Cenę Energii (RCE)**
+z publicznego [API raportów PSE](https://api.raporty.pse.pl) – bez klucza. To kolejna implementacja
+interfejsu `PriceProvider`, obok cen syntetycznych i pliku CSV, wymienna bez zmian w silniku.
+Ceny RCE są domyślnym źródłem cen w panelu, w API i w konsoli.
+
+- **Zapytanie:** `GET https://api.raporty.pse.pl/api/rce-pln?$filter=business_date eq 'RRRR-MM-DD'` –
+  jedna doba handlowa (czas polski), notowania co 15 minut. Odpowiedź może mieć kilka stron (`nextLink`).
+- **Jednostki:** `rce_pln` jest w PLN/MWh – dzielimy przez 1000 (PLN/kWh). Ceny bywają **ujemne**:
+  21.06.2025 o 13:00 RCE wynosiło −87,46 zł/MWh, czyli za oddanie energii do sieci się płaci.
+- **Czas:** `dtime_utc` to **koniec** kwadransu w UTC, więc krok zaczyna się 15 minut wcześniej.
+  Lokalnego pola `dtime` nie używamy – w dniu zmiany czasu ma postać „02a:15”. Dni zmiany czasu mają
+  92 i 100 kwadransów i wychodzą poprawnie.
+- **Zakres dat:** kwadransowe RCE jest od **2024-06-14**; dobę D PSE publikuje ok. 14:00 dnia D−1.
+  Dla dni wcześniejszych i dalszych niż jutro provider od razu zgłasza brak notowań, bez zapytania do API.
+- **Uproszczenie:** RCE to cena **hurtowa** – po niej prosumenci w net-billingu sprzedają nadwyżki.
+  Nie zawiera opłat dystrybucyjnych, akcyzy ani VAT, więc koszt dnia w symulatorze to koszt energii
+  po cenach rynkowych, a nie rachunek osiedla. Tę samą cenę stosujemy przy imporcie i eksporcie.
+
+![Cena RCE w panelu – 21.06.2025, ujemna cena w słoneczne południe](docs/img/ceny-rce.png)
+
+**Cache.** `CachingPriceProvider` (wzorzec **Decorator**, jak `CachingWeatherProvider`) zapisuje dobę
+w `data/price-cache/<data>.csv` – w formacie pliku cen `time,pricePlnPerKwh` (patrz
+[Strategia cenowa](#m31--strategia-cenowa)), więc taki plik można też podać w `--prices-csv`.
+Zapisuje tylko pełną dobę, przez plik tymczasowy; uszkodzony plik oznacza ponowne pobranie, a błąd zapisu
+tylko ostrzeżenie w logu. W repo są ceny dla tych samych dni co pogoda (sprawdza to `SavedPriceDaysTest`),
+katalog jest w `.gitignore` – nowy dzień dodaje się przez `git add -f projekt/data/price-cache/...`.
+
+**Zapas syntetyczny.** Brak cen – inaczej niż brak pogody – nie przerywa symulacji. Gdy RCE nie ma
+(dzień przed 2024-06-14, za dwa dni, brak internetu dla dnia spoza cache, błąd PSE), `SimulationService`
+liczy dobę na cenach syntetycznych z seeda, a w odpowiedzi zwraca `priceSource` z powodem. Panel pokazuje
+wtedy komunikat nad wynikami, a konsola wypisuje go w linii `Ceny:`. Kolejność: `--prices-csv` (plik),
+potem wybrane źródło (`pse` albo `synthetic`).
+
+**Certyfikat TLS.** Serwer PSE ma certyfikat wystawiony przez *Certum Trusted Root CA*. Ten certyfikat
+główny jest w magazynach systemów (macOS, Windows, Linux), ale `cacerts` zależy od dystrybucji JDK:
+Temurin (lista Mozilli, z niego korzysta CI) go ma, a w Oracle JDK 25 **go nie ma** – wtedy Java odrzuca
+połączenie (`PKIX path building failed`). Dołączamy publiczny certyfikat główny Certum
+(`vpp-data/src/main/resources/tls/certum-trusted-root-ca.pem`, SHA-256
+`FE:76:96:57:…:E1:AE:78:FD`) i `TrustedRoots` dokłada go do domyślnych certyfikatów JDK – **tylko**
+w kliencie HTTP dla PSE, więc ceny działają na każdej dystrybucji. Zaufanie całej JVM i połączenia
+z Open-Meteo się nie zmieniają.
+
+**Testy** nie łączą się z internetem: prawdziwe odpowiedzi PSE (zwykła doba i oba dni zmiany czasu)
+są nagrane w `vpp-data/src/test/resources/pse/`.
+
 ## Format pliku CSV z wynikami
 
 Wyniki symulacji doby zapisuje klasa `CsvExporter` z modułu `vpp-data`: nagłówek i jeden wiersz
@@ -318,7 +365,8 @@ Budowanie tworzy też jeden plik wykonywalny ze wszystkimi zależnościami i zbu
 ## Uruchomienie trybu konsolowego
 
 Tryb konsolowy liczy jedną dobę osiedla – domyślnie z prawdziwą pogodą z Open-Meteo (przez cache),
-albo z pogodą syntetyczną. Ceny pochodzą z seeda lub pliku CSV. Program rysuje pasek postępu i wypisuje metryki doby (energia, samowystarczalność, koszt – patrz
+albo z pogodą syntetyczną. Ceny to domyślnie RCE z PSE (przez cache, a gdy notowań brak – syntetyczne),
+ceny syntetyczne z seeda albo plik CSV. Program rysuje pasek postępu i wypisuje metryki doby (energia, samowystarczalność, koszt – patrz
 [Metryki doby](#metryki-doby-kpi)), dziennik doby (patrz [Dziennik zdarzeń doby](#dziennik-zdarzeń-doby))
 i zapisuje wyniki do CSV. Uruchamiamy z
 katalogu `projekt/`, bo stamtąd liczona jest domyślna ścieżka do `data/estate.json`:
@@ -326,8 +374,8 @@ katalogu `projekt/`, bo stamtąd liczona jest domyślna ścieżka do `data/estat
 ```bash
 cd projekt
 mvn -B -q package -DskipTests
-java -jar vpp-app/target/vpp-app.jar --date 2025-06-21                     # prawdziwa pogoda
-java -jar vpp-app/target/vpp-app.jar --date 2026-06-21 --weather synthetic # bez internetu, dowolny dzień
+java -jar vpp-app/target/vpp-app.jar --date 2025-06-21                     # prawdziwa pogoda i ceny RCE
+java -jar vpp-app/target/vpp-app.jar --date 2026-06-21 --weather synthetic --prices synthetic # bez internetu, dowolny dzień
 java -jar vpp-app/target/vpp-app.jar --date 2025-06-21 --compare           # obie strategie, tabela różnic
 ```
 
@@ -338,8 +386,10 @@ java -jar vpp-app/target/vpp-app.jar --date 2025-06-21 --compare           # obi
 | `--cache-dir KATALOG` | katalog cache prawdziwej pogody | `data/weather-cache` |
 | `--serve` | uruchom serwer HTTP z API zamiast liczyć jedną dobę (patrz [Serwer i API](#serwer-i-api)) | |
 | `--port NUMER` | port serwera HTTP | `7070` |
-| `--seed LICZBA` | ziarno danych syntetycznych (cen oraz pogody przy `synthetic`); ten sam seed i dzień dają ten sam wynik | `42` |
-| `--prices-csv PLIK` | plik cen dla konsoli lub serwera HTTP | ceny syntetyczne |
+| `--seed LICZBA` | ziarno danych syntetycznych (pogody i cen przy `synthetic` albo cen zapasowych); ten sam seed i dzień dają ten sam wynik | `42` |
+| `--prices ŹRÓDŁO` | `pse` – ceny RCE z PSE przez cache (bez notowań: syntetyczne); `synthetic` – ceny z seeda (patrz [Prawdziwe ceny](#prawdziwe-ceny-pse-rce)) | `pse` |
+| `--price-cache-dir KATALOG` | katalog cache cen RCE | `data/price-cache` |
+| `--prices-csv PLIK` | plik cen dla konsoli lub serwera HTTP; zastępuje `--prices` | – |
 | `--strategy TYP` | strategia w trybie konsolowym | `RULE_BASED` |
 | `--compare` | policz dobę obiema strategiami i wypisz tabelę różnic zamiast zapisywać CSV (patrz [Porównanie strategii](#m32--porównanie-strategii)); nie łączy się z `--serve` | |
 | `--estate PLIK` | plik opisu osiedla | `data/estate.json` |
@@ -393,14 +443,31 @@ ze strategii – także dla bieżących dni, dla których prognoza Open-Meteo mo
 
 ![Porównanie strategii – doba 2025-06-21](docs/img/porownanie-strategii.png)
 
-Przykład dla 21.06.2025 (prawdziwa pogoda z cache, ceny syntetyczne z seeda 42):
+Przykład dla 21.06.2025 – prawdziwa pogoda i ceny RCE z cache (od −0,087 do 0,752 zł/kWh, średnio 0,337 zł/kWh):
+
+| | regułowa | cenowa | różnica |
+|---|---|---|---|
+| Koszt dnia | 344,07 zł | 432,25 zł | +88,17 zł |
+| Koszt z korektą o magazyn | 344,07 zł | 432,25 zł | +88,17 zł |
+| Import / eksport | 505 / 669 kWh | 709 / 880 kWh | +204 / +211 kWh |
+| Samowystarczalność | 63,6% | 48,9% | −14,7 pp |
+| Magazyn na koniec doby | 0 kWh | 0 kWh | 0 kWh |
+
+Na prawdziwych cenach strategia cenowa **przegrywa o 88 zł**. Jej progi są stałe (ładuj poniżej 0,50,
+oddawaj powyżej 0,90 zł/kWh), a RCE tego dnia przez większość doby jest poniżej 0,50 i ani razu nie
+przekracza 0,90. Magazyn ładuje się więc z sieci już w nocy i rano, a w południe – gdy RCE spada poniżej
+zera – jest pełny i nadwyżka z paneli idzie do sieci po ujemnej cenie. Strategia regułowa w tym czasie
+ładuje magazyn za darmo, z własnej produkcji. Wynik zależy od dnia: 1.02.2026 strategia cenowa wygrywa
+po korekcie o 6,57 zł, a 18.10.2025 przegrywa o 19,26 zł. Do tego poziom RCE zmienia się z sezonem
+(30.11.2026: od 0,59 do 1,86 zł/kWh), więc stałe progi znaczą co innego latem i zimą. Wniosek dla
+strategii: progi względne (np. percentyle cen doby) zamiast stałych kwot.
+
+Ten sam dzień na cenach syntetycznych (`--prices synthetic`, seed 42) daje odwrotny wynik:
 
 | | regułowa | cenowa | różnica |
 |---|---|---|---|
 | Koszt dnia | 42,55 zł | 56,66 zł | +14,10 zł |
 | Koszt z korektą o magazyn | 42,55 zł | 0,93 zł | −41,62 zł |
-| Import / eksport | 505 / 669 kWh | 855 / 925 kWh | +349 / +256 kWh |
-| Samowystarczalność | 63,6% | 38,4% | −25,2 pp |
 | Magazyn na koniec doby | 0 kWh | 94,9 kWh | +94,9 kWh |
 
 Sam koszt dnia mówi „regułowa taniej o 14 zł”, ale regułowa zużyła energię, z którą magazyn zaczął dobę,
@@ -491,6 +558,7 @@ Liczy jedną dobę. Wymagana jest tylko data; pozostałe pola mają wartości do
 {
   "date": "2025-06-21",
   "weather": "openmeteo",
+  "prices": "pse",
   "seed": 42,
   "strategy": "RULE_BASED",
   "batteryMode": "AUTO",
@@ -503,17 +571,21 @@ Liczy jedną dobę. Wymagana jest tylko data; pozostałe pola mają wartości do
 |---|---|---|
 | `date` | `RRRR-MM-DD` | **wymagane** |
 | `weather` | `openmeteo` (prawdziwa pogoda przez cache), `synthetic` | `openmeteo` |
+| `prices` | `pse` (ceny RCE przez cache, bez notowań – syntetyczne), `synthetic` | `pse` |
 | `seed` | liczba całkowita | `42` |
 | `strategy` | `RULE_BASED`, `PRICE_BASED` | `RULE_BASED` |
 | `batteryMode` | `AUTO`, `CHARGE_NOW`, `HOLD_FOR_EVENING` | `AUTO` |
 | `outages` | lista awarii `{assetId, from, to}` | brak |
 | `exportLimitKw` | limit eksportu [kW] | brak limitu |
 
-Odpowiedź: `{"result": SimulationResult, "metrics": DayMetrics, "events": [...]}` – wszystkie kroki doby
+Odpowiedź: `{"result": SimulationResult, "metrics": DayMetrics, "events": [...], "priceSource": {...}}` – wszystkie kroki doby
 z mocą każdego elementu (`result.steps[].flows`) do wykresów i sceny, metryki do kart KPI
 (patrz [Metryki doby](#metryki-doby-kpi)) i dziennik doby w kolejności czasu, np.
 `{"time": "2025-06-21T15:45:00Z", "type": "BATTERY_EMPTY", "description": "Magazyn rozładowany"}`
-(patrz [Dziennik zdarzeń doby](#dziennik-zdarzeń-doby)). Czas w formacie ISO-8601 UTC, krok jako `PT15M`.
+(patrz [Dziennik zdarzeń doby](#dziennik-zdarzeń-doby)). `priceSource` mówi, skąd naprawdę są ceny:
+`{"origin": "PSE_RCE", "note": null}`, a przy zapasie `{"origin": "SYNTHETIC", "note": "Brak notowań RCE dla …"}`
+(`origin`: `PSE_RCE`, `SYNTHETIC` albo `CSV` z nazwą pliku w `note`).
+Czas w formacie ISO-8601 UTC, krok jako `PT15M`.
 Na dniu z cache odpowiedź trwa ok. 0,1 s (wymaganie z planu: poniżej 2 s – sprawdza to test).
 
 ### `POST /api/simulate/csv`
@@ -521,7 +593,7 @@ Na dniu z cache odpowiedź trwa ok. 0,1 s (wymaganie z planu: poniżej 2 s – s
 Ta sama doba jako plik do pobrania: treść zapytania jak w `POST /api/simulate`, odpowiedź `text/csv`
 z nagłówkiem `Content-Disposition: attachment; filename="wynik-<data>.csv"`, w formacie z sekcji
 [Format pliku CSV](#format-pliku-csv-z-wynikami) (z kolumną `events`). Serwer liczy dobę od nowa –
-przy tym samym zapytaniu wynik jest ten sam (stały seed, pogoda z cache), więc niczego nie przechowuje
+przy tym samym zapytaniu wynik jest ten sam (stały seed, pogoda i ceny z cache), więc niczego nie przechowuje
 między zapytaniami. Błędy jak niżej, jako JSON.
 
 ### `POST /api/compare`
@@ -531,21 +603,21 @@ pole `strategy` jest pomijane. Odpowiedź:
 
 ```json
 {
-  "ruleBased":  { "result": ..., "metrics": ..., "events": [...] },
-  "priceBased": { "result": ..., "metrics": ..., "events": [...] },
+  "ruleBased":  { "result": ..., "metrics": ..., "events": [...], "priceSource": {...} },
+  "priceBased": { "result": ..., "metrics": ..., "events": [...], "priceSource": {...} },
   "comparison": {
-    "averagePricePlnPerKwh": 0.587,
-    "ruleFinalSocKwh": 0.0, "priceFinalSocKwh": 94.9,
-    "ruleAdjustedCostPln": 42.55, "priceAdjustedCostPln": 0.93,
-    "netCostDifferencePln": 14.10, "adjustedCostDifferencePln": -41.62,
-    "importDifferenceKwh": 349.4, "exportDifferenceKwh": 256.4,
-    "selfSufficiencyDifference": -0.252, "peakImportDifferenceKw": 16.1,
-    "finalSocDifferenceKwh": 94.9, "cheaper": "PRICE_BASED"
+    "averagePricePlnPerKwh": 0.337,
+    "ruleFinalSocKwh": 0.0, "priceFinalSocKwh": 0.0,
+    "ruleAdjustedCostPln": 344.07, "priceAdjustedCostPln": 432.25,
+    "netCostDifferencePln": 88.17, "adjustedCostDifferencePln": 88.17,
+    "importDifferenceKwh": 204.0, "exportDifferenceKwh": 211.1,
+    "selfSufficiencyDifference": -0.147, "peakImportDifferenceKw": 0.0,
+    "finalSocDifferenceKwh": 0.0, "cheaper": "RULE_BASED"
   }
 }
 ```
 
-Obie doby mają ten sam format co odpowiedź `/api/simulate`; różnice to cenowa − regułowa, a `cheaper`
+Obie doby mają ten sam format co odpowiedź `/api/simulate` i te same ceny (pobrane raz); różnice to cenowa − regułowa, a `cheaper`
 to tańsza strategia po korekcie o magazyn (`null` = remis) – patrz [Porównanie strategii](#m32--porównanie-strategii).
 Błędy jak niżej.
 
@@ -558,6 +630,8 @@ Każdy błąd wraca jako JSON `{"error": "czytelny komunikat"}`:
 | `400` | błędne żądanie, brak cen CSV dla doby lub nieobsługiwane ustawienia magazynu, awarii i eksportu |
 | `503` | brak pogody: bez internetu dla dnia spoza cache albo dzień dalej niż 15 dni naprzód |
 | `500` | błąd silnika (np. niezgodny bilans) albo konfiguracji – szczegóły w logu serwera |
+
+Brak cen RCE nie jest błędem: doba liczy się na cenach syntetycznych, a mówi o tym `priceSource`.
 
 Testy integracyjne (`WebServerTest`) uruchamiają prawdziwy serwer na losowym porcie i wysyłają
 prawdziwe zapytania HTTP; prawdziwa pogoda pochodzi z dni zapisanych w repo, bez internetu.
@@ -698,8 +772,10 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 
 ![Panel operatora – doba 2025-06-21 z magazynem i wiatrakiem](docs/img/panel-operatora.png)
 
-- **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna) i strategia regułowa lub cenowa. Po otwarciu panel
-  od razu liczy dzień 2025-06-21 (zapisany w repo, więc działa bez internetu).
+- **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna), ceny (rynkowe RCE z PSE albo syntetyczne)
+  i strategia regułowa lub cenowa. Po otwarciu panel od razu liczy dzień 2025-06-21 (pogoda i ceny zapisane
+  w repo, więc działa bez internetu). Gdy cen RCE dla wybranego dnia nie ma, nad wynikami pojawia się komunikat,
+  że doba jest policzona na cenach syntetycznych, z powodem.
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
 
@@ -720,7 +796,8 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
      − rozładowanie). Widać, jak magazyn ładuje się nadwyżką z południa i oddaje energię wieczorem;
      w dobie, w której nie pracował, wykres ma krótką informację,
   3. *Cena energii i słońce* – cena [zł/kWh] i promieniowanie na panel [W/m²]; pokazuje, dlaczego
-     produkcja i koszty wyglądają tak, a nie inaczej (np. szczyt ceny wieczorem, gdy słońca już nie ma).
+     produkcja i koszty wyglądają tak, a nie inaczej (np. ujemna cena RCE w słoneczne południe i szczyt
+     wieczorem). Pod tytułem podpis źródła cen (np. „rynkowe RCE (PSE) – cena hurtowa…”).
 - Kolory wykresów dopasowują się do jasnego / ciemnego motywu systemu, wykresy – do szerokości okna.
 - Dni z Historical API mają dane godzinowe, więc produkcja na wykresie zmienia się „schodkami” co godzinę;
   dni z ostatnich ~3 miesięcy (Forecast API) mają dane co 15 minut i gładkie krzywe.
@@ -735,6 +812,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-symulacja-dnia.puml`](uml/02-sekwencja-symulacja-dnia.puml) | przebieg symulacji jednej doby krok po kroku |
 | [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez symulację, do pliku CSV i podsumowania |
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
+| [`02-sekwencja-ceny-pse.puml`](uml/02-sekwencja-ceny-pse.puml) | ceny doby: plik CSV, RCE z PSE przez cache (strony, jednostki, czas końca kwadransu) albo zapas syntetyczny z powodem |
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem, kody błędów |
 | [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
 | [`02-sekwencja-porownanie-strategii.puml`](uml/02-sekwencja-porownanie-strategii.puml) | porównanie strategii: pogoda i ceny pobrane raz, dwie doby, różnice i koszt z korektą o magazyn |
@@ -742,7 +820,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn), słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
 | [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
-| [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych i Open-Meteo |
+| [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych, Open-Meteo i PSE |
 
 Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Graphviza).
 
@@ -759,6 +837,7 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | CI | GitHub Actions (`mvn -B verify`) |
 | serwer HTTP | Javalin 7 (REST; *planowane:* SSE) |
 | pogoda | Open-Meteo (Forecast i Historical Weather API), `java.net.http.HttpClient` |
+| ceny energii | PSE – Rynkowa Cena Energii (API raportów), własny `SSLContext` z certyfikatem Certum |
 | frontend | Vite, React, TypeScript, Vitest; budowa przez frontend-maven-plugin |
 | wykresy | Apache ECharts 6 |
 | scena 3D | Three.js (OrbitControls, poświata UnrealBloomPass) |

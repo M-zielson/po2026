@@ -3,7 +3,7 @@ import { simulate } from './api'
 import type { SimulationRequest, SimulationResponse } from './types'
 
 export const defaultRequest = {
-  date: '2025-06-21', weather: 'openmeteo', strategy: 'RULE_BASED',
+  date: '2025-06-21', weather: 'openmeteo', prices: 'pse', strategy: 'RULE_BASED',
 } satisfies SimulationRequest
 
 interface ResultState {

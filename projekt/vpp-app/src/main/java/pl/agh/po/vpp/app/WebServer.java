@@ -25,7 +25,7 @@ import java.util.List;
  *   <li>{@code /} – zbudowany frontend (moduł vpp-frontend, katalog {@code public/} w jarze),</li>
  *   <li>{@code GET /api/estate} – opis osiedla ({@link pl.agh.po.vpp.domain.EstateConfig}),</li>
  *   <li>{@code POST /api/simulate} – jedna doba: {@link SimulationRequest} → {@link SimulationResponse}
- *       (wyniki, metryki i dziennik zdarzeń),</li>
+ *       (wyniki, metryki, dziennik zdarzeń i rzeczywiste źródło cen {@link PriceInfo}),</li>
  *   <li>{@code POST /api/simulate/csv} – ta sama doba jako plik CSV do pobrania ({@link CsvExporter}: wyniki
  *       kwadransów i kolumna {@code events} z dziennikiem). Doba jest liczona od nowa; przy tym samym
  *       zapytaniu wynik jest taki sam (stały seed, pogoda z cache), więc serwer niczego nie przechowuje.</li>
@@ -34,6 +34,7 @@ import java.util.List;
  * </ul>
  * Błędy wracają jako JSON {@code {"error": "..."}} z kodem: 400 złe zapytanie albo ustawienia,
  * których silnik nie obsługuje; 503 brak pogody; 500 błąd silnika lub konfiguracji.
+ * Brak cen RCE nie jest błędem: doba liczy się na cenach syntetycznych, a mówi o tym {@link PriceInfo}.
  * Trasy i obsługa błędów są w konfiguracji ({@code config.routes}) – tak wymaga Javalin 7.
  */
 public final class WebServer {

@@ -2,6 +2,7 @@ package pl.agh.po.vpp.app;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import pl.agh.po.vpp.data.weather.HttpFetcher;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,17 +26,25 @@ class MainTest {
     private final ByteArrayOutputStream outBuffer = new ByteArrayOutputStream();
     private final ByteArrayOutputStream errBuffer = new ByteArrayOutputStream();
 
+    /** Dni cen RCE zapisane w repo; PSE „bez internetu”, więc inne dni liczą się na cenach syntetycznych. */
+    private static final String SAVED_PRICES = Path.of("..", "data", "price-cache").toString();
+    private static final HttpFetcher NO_INTERNET = uri -> {
+        throw new IOException("Brak internetu (test)");
+    };
+
     private int run(String... args) {
-        return Main.run(args,
-                new PrintStream(outBuffer, true, StandardCharsets.UTF_8),
-                new PrintStream(errBuffer, true, StandardCharsets.UTF_8));
+        return runWith(new EngineDaySimulator(), args);
     }
 
     private int runWith(DaySimulator simulator, String... args) {
-        return Main.run(args,
+        List<String> all = new ArrayList<>(List.of(args));
+        if (!all.contains("--price-cache-dir")) {
+            all.addAll(List.of("--price-cache-dir", SAVED_PRICES));
+        }
+        return Main.run(all.toArray(String[]::new),
                 new PrintStream(outBuffer, true, StandardCharsets.UTF_8),
                 new PrintStream(errBuffer, true, StandardCharsets.UTF_8),
-                simulator);
+                simulator, NO_INTERNET);
     }
 
     /** Silnik, który zawsze przerywa dobę podanym wyjątkiem – jak prawdziwy przy niezgodnym bilansie. */
@@ -66,6 +76,8 @@ class MainTest {
         assertThat(out()).contains("Samowystarczalność:", "Koszt dnia:", "Dziennik doby:", "Szczyt poboru z sieci");
         assertThat(lines.getFirst()).endsWith(",events");
         assertThat(out()).contains("Strategia magazynu: RULE_BASED").doesNotContain("stub", "zastępczy");
+        // tego dnia nie ma w cache cen, a PSE „nie odpowiada” – doba liczy się na cenach syntetycznych
+        assertThat(out()).contains("Ceny: syntetyczne – Brak połączenia z PSE (ceny RCE dla 2026-11-13)");
         assertThat(lines.subList(1, lines.size()).stream().map(line -> line.split(",")[2]).distinct().count())
                 .isGreaterThan(1);
         assertThat(err()).doesNotContain("Błąd");
@@ -88,6 +100,7 @@ class MainTest {
         var first = lines.get(1).split(",");
         assertThat(Double.parseDouble(first[columns.indexOf("price_pln_per_kwh")])).isEqualTo(-0.25);
         assertThat(Double.parseDouble(first[columns.indexOf("battery_kw")])).isEqualTo(100);
+        assertThat(out()).contains("Ceny: z pliku CSV – prices.csv");
     }
 
     @Test
@@ -163,7 +176,7 @@ class MainTest {
                 "--estate", ESTATE, "--out", csv.toString());
 
         assertThat(exitCode).isEqualTo(Main.EXIT_OK);
-        assertThat(out()).contains("Pogoda: Open-Meteo", "96/96 kroków");
+        assertThat(out()).contains("Pogoda: Open-Meteo", "96/96 kroków", "Ceny: rynkowe RCE (PSE)");
         assertThat(Files.readAllLines(csv, StandardCharsets.UTF_8)).hasSize(1 + 96);
     }
 
@@ -187,8 +200,17 @@ class MainTest {
         assertThat(exitCode).isEqualTo(Main.EXIT_OK);
         assertThat(out()).contains("Porównanie strategii", "regułowa", "cenowa", "różnica",
                 "Koszt dnia [PLN]", "Koszt z korektą [PLN]", "Magazyn na koniec [kWh]", "Po korekcie o magazyn");
-        assertThat(out()).doesNotContain("Strategia magazynu:");
+        assertThat(out()).doesNotContain("Strategia magazynu:").contains("Ceny: rynkowe RCE (PSE)");
         assertThat(csv).doesNotExist();
         assertThat(err()).doesNotContain("Błąd");
+    }
+
+    @Test
+    void cenySyntetyczneNaZyczenie(@TempDir Path dir) {
+        int exitCode = run("--date", "2025-06-21", "--prices", "synthetic", "--weather", "synthetic",
+                "--estate", ESTATE, "--out", dir.resolve("w.csv").toString());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_OK);
+        assertThat(out()).contains("Ceny: syntetyczne\n").doesNotContain("PSE");
     }
 }

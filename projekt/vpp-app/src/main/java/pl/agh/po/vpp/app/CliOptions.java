@@ -19,15 +19,19 @@ import java.time.format.DateTimeParseException;
  * @param pricesCsv  plik z cenami; null = ceny syntetyczne z seeda
  * @param strategy   strategia magazynu w trybie konsolowym
  * @param compare    true = policz dobę obiema strategiami i wypisz porównanie (bez pliku CSV)
+ * @param prices     źródło cen (pomijane, gdy podano {@code pricesCsv})
+ * @param priceCacheDir katalog cache cen RCE z PSE
  */
 public record CliOptions(LocalDate date, long seed, Path estateFile, Path outputFile,
                          WeatherSource weather, Path cacheDir, boolean serve, int port, Path pricesCsv, StrategyType strategy,
-                         boolean compare) {
+                         boolean compare, PriceSource prices, Path priceCacheDir) {
 
     public static final Path DEFAULT_ESTATE_FILE = Path.of("data", "estate.json");
     public static final long DEFAULT_SEED = 42L;
     public static final WeatherSource DEFAULT_WEATHER = WeatherSource.OPENMETEO;
     public static final Path DEFAULT_CACHE_DIR = Path.of("data", "weather-cache");
+    public static final PriceSource DEFAULT_PRICES = PriceSource.PSE;
+    public static final Path DEFAULT_PRICE_CACHE_DIR = Path.of("data", "price-cache");
     public static final int DEFAULT_PORT = 7070;
 
     public static final String USAGE = """
@@ -35,10 +39,12 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
               --date RRRR-MM-DD   dzień symulacji (domyślnie dzisiaj)
               --weather ŹRÓDŁO    openmeteo (prawdziwa pogoda, domyślnie) albo synthetic
               --cache-dir KATALOG cache prawdziwej pogody (domyślnie data/weather-cache)
-              --prices-csv PLIK   ceny z pliku time,pricePlnPerKwh (domyślnie syntetyczne)
+              --prices ŹRÓDŁO     pse (ceny RCE z PSE, domyślnie; bez notowań – syntetyczne) albo synthetic
+              --price-cache-dir KATALOG  cache cen RCE (domyślnie data/price-cache)
+              --prices-csv PLIK   ceny z pliku time,pricePlnPerKwh (zastępuje --prices)
               --strategy TYP      RULE_BASED (domyślnie) lub PRICE_BASED w trybie konsolowym
               --compare           policz dobę obiema strategiami i wypisz porównanie (bez pliku CSV)
-              --seed LICZBA       ziarno danych syntetycznych: pogody (synthetic) i cen (domyślnie 42)
+              --seed LICZBA       ziarno danych syntetycznych: pogody i cen (domyślnie 42)
               --estate PLIK       plik osiedla (domyślnie data/estate.json)
               --out PLIK          plik wynikowy CSV (domyślnie wynik-<data>.csv)
               --serve             uruchom serwer HTTP z API (zamiast liczyć jedną dobę)
@@ -46,8 +52,9 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
               --help              ta pomoc""";
 
     public CliOptions {
-        if (date == null || estateFile == null || outputFile == null || weather == null || cacheDir == null) {
-            throw new IllegalArgumentException("Brak daty, plików, źródła pogody albo katalogu cache");
+        if (date == null || estateFile == null || outputFile == null || weather == null || cacheDir == null
+                || prices == null || priceCacheDir == null) {
+            throw new IllegalArgumentException("Brak daty, plików, źródła pogody lub cen albo katalogu cache");
         }
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("Port musi być w zakresie 1–65535: " + port);
@@ -72,6 +79,8 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         WeatherSource weather = DEFAULT_WEATHER;
         Path cacheDir = DEFAULT_CACHE_DIR;
         Path pricesCsv = null;
+        PriceSource prices = DEFAULT_PRICES;
+        Path priceCacheDir = DEFAULT_PRICE_CACHE_DIR;
         StrategyType strategy = StrategyType.RULE_BASED;
         boolean serve = false;
         boolean compare = false;
@@ -97,6 +106,8 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
                 case "--weather" -> weather = WeatherSource.fromOption(value);
                 case "--cache-dir" -> cacheDir = Path.of(value);
                 case "--prices-csv" -> pricesCsv = Path.of(value);
+                case "--prices" -> prices = PriceSource.fromOption(value);
+                case "--price-cache-dir" -> priceCacheDir = Path.of(value);
                 case "--strategy" -> strategy = StrategyType.valueOf(value);
                 case "--port" -> port = parsePort(value);
                 default -> throw new IllegalArgumentException("Nieznana opcja: " + option);
@@ -106,7 +117,8 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         if (outputFile == null) {
             outputFile = Path.of("wynik-" + date + ".csv");
         }
-        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port, pricesCsv, strategy, compare);
+        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port, pricesCsv, strategy, compare,
+                prices, priceCacheDir);
     }
 
     private static LocalDate parseDate(String value) {

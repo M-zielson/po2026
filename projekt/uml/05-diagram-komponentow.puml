@@ -49,9 +49,11 @@ node "JVM: java -jar vpp-app.jar" {
 folder "projekt/data" {
     file "estate.json" as Estate
     folder "weather-cache/" as Cache
+    folder "price-cache/" as PriceCache
 }
 
 cloud "Open-Meteo\n(Forecast / Historical API)" as OpenMeteo
+cloud "PSE\n(API raportów: RCE)" as Pse
 
 Operator --> Panel
 Operator --> Compare
@@ -75,6 +77,8 @@ App ..> Domain
 Data --> Estate : EstateLoader
 Data --> Cache : CachingWeatherProvider
 Data --> OpenMeteo : HTTPS\n(OpenMeteoWeatherProvider)
+Data --> PriceCache : CachingPriceProvider
+Data --> Pse : HTTPS + certyfikat Certum\n(PseRcePriceProvider)
 
 note bottom of Domain
   vpp-engine i vpp-data nie zależą od siebie:

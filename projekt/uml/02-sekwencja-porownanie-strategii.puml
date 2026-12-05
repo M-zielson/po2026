@@ -7,7 +7,7 @@ participant "ComparisonView\n(#/porownanie)" as View
 participant "WebServer\n(vpp-app)" as Server
 participant "SimulationService\n(vpp-app)" as Service
 participant "WeatherProvider\n(cache + Open-Meteo\nalbo syntetyczna)" as Weather
-participant "PriceProvider\n(syntetyczne albo CSV)" as Prices
+participant "Ceny doby\n(RCE z PSE z cache, syntetyczne\nalbo CSV – 02-sekwencja-ceny-pse)" as Prices
 participant "DaySimulator\n(silnik)" as Engine
 participant "MetricsCalculator\n+ EventLogListener\n(vpp-data)" as Data
 participant "StrategyComparison\n(vpp-data)" as Comparison
@@ -23,7 +23,7 @@ alt brak pogody
 end
 Weather --> Service : List<Weather>
 Service -> Prices : pricesFor(timeline)
-Prices --> Service : List<Double>
+Prices --> Service : List<Double> + PriceInfo\n(brak RCE → ceny syntetyczne z notatką)
 note right of Service
   Pogoda i ceny pobrane RAZ i podane obu strategiom
   (stałe providery-lambdy). Prognoza Open-Meteo dla

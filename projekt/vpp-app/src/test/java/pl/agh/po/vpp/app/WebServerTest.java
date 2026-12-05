@@ -7,8 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import pl.agh.po.vpp.data.EstateLoader;
+import pl.agh.po.vpp.data.price.CachingPriceProvider;
+import pl.agh.po.vpp.data.price.PseRcePriceProvider;
 import pl.agh.po.vpp.data.weather.CachingWeatherProvider;
 import pl.agh.po.vpp.domain.EstateConfig;
+import pl.agh.po.vpp.domain.PriceProvider;
 import pl.agh.po.vpp.domain.WeatherProvider;
 import pl.agh.po.vpp.domain.WeatherUnavailableException;
 
@@ -18,6 +21,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,8 +31,8 @@ import static org.assertj.core.api.Assertions.within;
 
 /**
  * Testy integracyjne API: prawdziwy serwer na losowym porcie i prawdziwe zapytania HTTP.
- * Prawdziwa pogoda pochodzi z dni zapisanych w repo (nagrane odpowiedzi Open-Meteo) – provider
- * pod cache'em udaje brak internetu, więc testy nie łączą się z siecią.
+ * Prawdziwa pogoda i ceny RCE pochodzą z dni zapisanych w repo (nagrane odpowiedzi Open-Meteo i PSE) –
+ * providery pod cache'em udają brak internetu, więc testy nie łączą się z siecią.
  */
 class WebServerTest {
 
@@ -37,6 +41,10 @@ class WebServerTest {
     private static final WeatherProvider NO_INTERNET = (timeline, location) -> {
         throw new WeatherUnavailableException("Brak internetu (test)");
     };
+    private static final Path SAVED_PRICES = Path.of("..", "data", "price-cache");
+    private static final PriceProvider SAVED_RCE = new CachingPriceProvider(new PseRcePriceProvider(uri -> {
+        throw new IOException("Brak internetu (test)");
+    }, Clock.systemUTC()), SAVED_PRICES);
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final ObjectMapper json = new ObjectMapper();
@@ -44,7 +52,7 @@ class WebServerTest {
 
     private WebServer start(DaySimulator simulator) {
         SimulationService service = new SimulationService(ESTATE, simulator,
-                new CachingWeatherProvider(NO_INTERNET, SAVED_WEATHER));
+                new CachingWeatherProvider(NO_INTERNET, SAVED_WEATHER), SAVED_RCE);
         server = new WebServer(service).start(0);
         return server;
     }
@@ -233,8 +241,9 @@ class WebServerTest {
     @Test
     void porownanieStrategiiNaTejSamejDobie() throws Exception {
         startWithEngine();
+        // ceny syntetyczne: o północy są tanie, więc strategia cenowa ładuje magazyn, a regułowa go rozładowuje
         String request = """
-                {"date":"2025-06-21","weather":"openmeteo","seed":42,"strategy":"%s"}""";
+                {"date":"2025-06-21","weather":"openmeteo","prices":"synthetic","seed":42,"strategy":"%s"}""";
         JsonNode rule = body(post("/api/simulate", request.formatted("RULE_BASED")));
         JsonNode price = body(post("/api/simulate", request.formatted("PRICE_BASED")));
         JsonNode steps = price.required("result").required("steps");
@@ -252,6 +261,57 @@ class WebServerTest {
         assertThat(baseline.get(0).required("batteryKw").asDouble()).isNegative();
         assertThat(price.required("metrics").required("netCostPln").asDouble()).isCloseTo(cost, within(1e-6));
         assertThat(body(post("/api/simulate", request.formatted("PRICE_BASED")))).isEqualTo(price);
+    }
+
+    // ---------- źródło cen ----------
+
+    @Test
+    void cenyRceZCacheZPodpisemZrodla() throws Exception {
+        startWithEngine();
+
+        JsonNode response = body(post("/api/simulate", """
+                {"date": "2025-06-21", "weather": "openmeteo"}"""));
+
+        assertThat(response.required("priceSource").required("origin").asText()).isEqualTo("PSE_RCE");
+        assertThat(response.required("priceSource").get("note").isNull()).isTrue();
+        JsonNode steps = response.required("result").required("steps");
+        assertThat(steps.get(0).required("conditions").required("pricePlnPerKwh").asDouble()).isEqualTo(0.53107);
+        assertThat(steps.get(52).required("conditions").required("pricePlnPerKwh").asDouble()).isEqualTo(-0.08746);
+    }
+
+    @Test
+    void brakNotowanRceToCenySyntetyczneZNotatka() throws Exception {
+        startWithEngine();
+
+        JsonNode response = body(post("/api/simulate", """
+                {"date": "2099-01-01", "weather": "synthetic"}"""));
+
+        assertThat(response.required("priceSource").required("origin").asText()).isEqualTo("SYNTHETIC");
+        assertThat(response.required("priceSource").required("note").asText()).contains("Brak notowań RCE dla 2099-01-01");
+    }
+
+    @Test
+    void porownanieZCenamiRceMaZrodloWObuDobach() throws Exception {
+        startWithEngine();
+
+        JsonNode response = body(post("/api/compare", """
+                {"date": "2025-10-26", "weather": "openmeteo", "prices": "pse"}"""));
+
+        assertThat(response.required("ruleBased").required("priceSource").required("origin").asText()).isEqualTo("PSE_RCE");
+        assertThat(response.required("priceBased").required("priceSource"))
+                .isEqualTo(response.required("ruleBased").required("priceSource"));
+        assertThat(response.required("ruleBased").required("result").required("steps")).hasSize(100);
+    }
+
+    @Test
+    void nieznaneZrodloCenTo400() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "prices": "tge"}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).contains("tge");
     }
 
     // ---------- błędy ----------

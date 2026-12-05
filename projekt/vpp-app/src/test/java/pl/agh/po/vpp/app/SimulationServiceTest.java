@@ -1,14 +1,23 @@
 package pl.agh.po.vpp.app;
 
 import org.junit.jupiter.api.Test;
+import pl.agh.po.vpp.app.PriceInfo.PriceOrigin;
 import pl.agh.po.vpp.data.EstateLoader;
+import pl.agh.po.vpp.data.price.CachingPriceProvider;
+import pl.agh.po.vpp.data.price.PseRcePriceProvider;
+import pl.agh.po.vpp.data.price.SyntheticPriceProvider;
+import pl.agh.po.vpp.data.weather.HttpFetcher;
 import pl.agh.po.vpp.data.weather.SyntheticWeatherProvider;
 import pl.agh.po.vpp.domain.EstateConfig;
+import pl.agh.po.vpp.domain.PriceProvider;
+import pl.agh.po.vpp.domain.StepResult;
 import pl.agh.po.vpp.domain.StrategyType;
 import pl.agh.po.vpp.domain.WeatherProvider;
 import pl.agh.po.vpp.domain.WeatherUnavailableException;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -21,7 +30,12 @@ class SimulationServiceTest {
 
     private static final EstateConfig ESTATE = new EstateLoader().load(Path.of("..", "data", "estate.json"));
     private static final SimulationRequest SUMMER_DAY = new SimulationRequest(LocalDate.of(2025, 6, 21),
-            WeatherSource.OPENMETEO, 42L, null, null, List.of(), null);
+            WeatherSource.OPENMETEO, 42L, null, null, List.of(), null, null);
+    private static final Path SAVED_PRICES = Path.of("..", "data", "price-cache");
+    /** Klient HTTP dla PSE bez internetu: działają tylko dni zapisane w {@link #SAVED_PRICES}. */
+    private static final HttpFetcher NO_INTERNET = uri -> {
+        throw new IOException("Brak internetu (test)");
+    };
 
     /** „Prawdziwa” pogoda, która liczy, ile razy o nią zapytano (pod spodem pogoda syntetyczna). */
     private final AtomicInteger weatherCalls = new AtomicInteger();
@@ -60,7 +74,7 @@ class SimulationServiceTest {
     @Test
     void strategiaZZapytaniaNieMaZnaczenia() {
         var asPrice = new SimulationRequest(SUMMER_DAY.date(), SUMMER_DAY.weather(), 42L, StrategyType.PRICE_BASED,
-                null, List.of(), null);
+                null, List.of(), null, null);
 
         assertThat(service.compare(asPrice)).isEqualTo(service.compare(SUMMER_DAY));
     }
@@ -74,5 +88,71 @@ class SimulationServiceTest {
         });
 
         assertThatThrownBy(() -> noWeather.compare(SUMMER_DAY)).isInstanceOf(WeatherUnavailableException.class);
+    }
+
+    // ---------- źródło cen ----------
+
+    /** Serwis z cenami RCE z cache w repo; PSE „bez internetu”. */
+    private SimulationService withSavedPrices() {
+        PriceProvider pse = new CachingPriceProvider(new PseRcePriceProvider(NO_INTERNET, Clock.systemUTC()), SAVED_PRICES);
+        return new SimulationService(ESTATE, new EngineDaySimulator(), countingWeather, pse);
+    }
+
+    private static SimulationRequest request(LocalDate date, PriceSource prices) {
+        return new SimulationRequest(date, WeatherSource.SYNTHETIC, 42L, null, null, List.of(), null, prices);
+    }
+
+    private static List<Double> pricesOf(SimulationResponse response) {
+        return response.result().steps().stream().map(StepResult::conditions).map(c -> c.pricePlnPerKwh()).toList();
+    }
+
+    @Test
+    void cenyRceZCacheTrafiajaDoSilnika() {
+        SimulationResponse response = withSavedPrices().simulate(request(LocalDate.of(2025, 6, 21), PriceSource.PSE), List.of());
+
+        assertThat(response.priceSource()).isEqualTo(new PriceInfo(PriceOrigin.PSE_RCE, null));
+        List<Double> prices = pricesOf(response);
+        assertThat(prices).hasSize(96);
+        assertThat(prices.getFirst()).isEqualTo(0.53107);
+        assertThat(prices).anyMatch(price -> price < 0); // w południe 21.06.2025 RCE było ujemne
+    }
+
+    @Test
+    void brakNotowanRceToCenySyntetyczneZNotatka() {
+        LocalDate notSaved = LocalDate.of(2025, 6, 22);
+        SimulationResponse response = withSavedPrices().simulate(request(notSaved, PriceSource.PSE), List.of());
+
+        assertThat(response.priceSource().origin()).isEqualTo(PriceOrigin.SYNTHETIC);
+        assertThat(response.priceSource().note()).contains("Brak połączenia z PSE", "2025-06-22");
+        assertThat(pricesOf(response)).isEqualTo(new SyntheticPriceProvider(42).pricesFor(response.result().timeline()));
+    }
+
+    @Test
+    void zamowioneCenySyntetyczneNiePytajaPse() {
+        PriceProvider forbidden = timeline -> {
+            throw new AssertionError("ceny syntetyczne nie powinny pytać PSE");
+        };
+        var service = new SimulationService(ESTATE, new EngineDaySimulator(), countingWeather, forbidden);
+
+        SimulationResponse response = service.simulate(request(LocalDate.of(2025, 6, 21), PriceSource.SYNTHETIC), List.of());
+
+        assertThat(response.priceSource()).isEqualTo(new PriceInfo(PriceOrigin.SYNTHETIC, null));
+    }
+
+    @Test
+    void porownanieMaTeSameCenyRceDlaObuStrategii() {
+        ComparisonResponse response = withSavedPrices().compare(request(LocalDate.of(2025, 10, 26), PriceSource.PSE));
+
+        assertThat(response.ruleBased().priceSource().origin()).isEqualTo(PriceOrigin.PSE_RCE);
+        assertThat(response.priceBased().priceSource()).isEqualTo(response.ruleBased().priceSource());
+        assertThat(pricesOf(response.ruleBased())).hasSize(100).isEqualTo(pricesOf(response.priceBased()));
+    }
+
+    @Test
+    void serwisBezCenPseLiczyNaSyntetycznych() {
+        SimulationResponse response = service.simulate(SUMMER_DAY, List.of());
+
+        assertThat(response.priceSource().origin()).isEqualTo(PriceOrigin.SYNTHETIC);
+        assertThat(response.priceSource().note()).isEqualTo("ceny PSE nie są podłączone");
     }
 }

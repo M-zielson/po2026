@@ -397,6 +397,7 @@ package "vpp-data (pl.agh.po.vpp.data)" {
         }
         class TrustedRoots <<final>> {
             + {static} withJdkRootsAnd(resources : String...) : SSLContext
+            ~ {static} trustManager(resources : String...) : X509TrustManager
             ~ {static} jdkRoots() : X509TrustManager
         }
     }
@@ -750,7 +751,7 @@ note bottom of PseRcePriceProvider
   Prawdziwe ceny: RCE z API PSE (kwadransowe od 2024-06-14,
   doba D publikowana ok. 14:00 dnia D−1), PLN/MWh → PLN/kWh.
   Serwer PSE ma certyfikat od Certum Trusted Root CA,
-  którego nie ma w cacerts JDK – TrustedRoots dokłada go
+  którego nie ma w cacerts np. Oracle JDK – TrustedRoots dokłada go
   tylko w kliencie HTTP dla PSE.
 end note
 

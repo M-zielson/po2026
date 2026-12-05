@@ -256,11 +256,13 @@ wtedy komunikat nad wynikami, a konsola wypisuje go w linii `Ceny:`. Kolejność
 potem wybrane źródło (`pse` albo `synthetic`).
 
 **Certyfikat TLS.** Serwer PSE ma certyfikat wystawiony przez *Certum Trusted Root CA*. Ten certyfikat
-główny jest w magazynach systemów (macOS, Windows, Linux), ale **nie ma go** w `cacerts` JDK 25, więc
-Java odrzuca połączenie (`PKIX path building failed`). Dołączamy publiczny certyfikat główny Certum
+główny jest w magazynach systemów (macOS, Windows, Linux), ale `cacerts` zależy od dystrybucji JDK:
+Temurin (lista Mozilli, z niego korzysta CI) go ma, a w Oracle JDK 25 **go nie ma** – wtedy Java odrzuca
+połączenie (`PKIX path building failed`). Dołączamy publiczny certyfikat główny Certum
 (`vpp-data/src/main/resources/tls/certum-trusted-root-ca.pem`, SHA-256
 `FE:76:96:57:…:E1:AE:78:FD`) i `TrustedRoots` dokłada go do domyślnych certyfikatów JDK – **tylko**
-w kliencie HTTP dla PSE. Zaufanie całej JVM i połączenia z Open-Meteo się nie zmieniają.
+w kliencie HTTP dla PSE, więc ceny działają na każdej dystrybucji. Zaufanie całej JVM i połączenia
+z Open-Meteo się nie zmieniają.
 
 **Testy** nie łączą się z internetem: prawdziwe odpowiedzi PSE (zwykła doba i oba dni zmiany czasu)
 są nagrane w `vpp-data/src/test/resources/pse/`.

@@ -53,7 +53,7 @@ public class PseRcePriceProvider implements PriceProvider {
     private final Clock clock;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    /** Certyfikat główny serwera PSE, którego brakuje w {@code cacerts} JDK – patrz {@link TrustedRoots}. */
+    /** Certyfikat główny serwera PSE, którego brakuje w {@code cacerts} części dystrybucji JDK – patrz {@link TrustedRoots}. */
     static final String PSE_ROOT_CERTIFICATE = "/tls/certum-trusted-root-ca.pem";
 
     public PseRcePriceProvider() {

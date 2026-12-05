@@ -1,6 +1,7 @@
 package pl.agh.po.vpp.data.weather;
 
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
@@ -14,10 +15,11 @@ import java.util.Arrays;
 /**
  * Kontekst TLS, który ufa certyfikatom głównym JDK <b>i</b> dodatkowym certyfikatom z zasobów programu.
  *
- * <p>Po co: serwer PSE ({@code api.raporty.pse.pl}) ma certyfikat od „Certum Trusted Root CA” (2018),
- * którego nie ma w {@code cacerts} JDK 25 – choć jest w magazynach systemów (macOS, Windows, Linux).
- * Bez tego Java odrzuca połączenie ({@code PKIX path building failed}). Dodatkowy certyfikat ufamy tylko
- * w kliencie HTTP dla PSE; domyślne zaufanie całej JVM się nie zmienia.
+ * <p>Po co: serwer PSE ({@code api.raporty.pse.pl}) ma certyfikat od „Certum Trusted Root CA” (2018).
+ * Zawartość {@code cacerts} zależy od dystrybucji JDK: Temurin (lista Mozilli, CI) go ma, a Oracle JDK 25
+ * nie – wtedy Java odrzuca połączenie ({@code PKIX path building failed}). Dokładamy go zawsze, więc PSE
+ * działa na każdej dystrybucji; gdy JDK już go ma, nic się nie zmienia. Dodatkowemu certyfikatowi ufamy
+ * tylko w kliencie HTTP dla PSE; domyślne zaufanie całej JVM się nie zmienia.
  */
 public final class TrustedRoots {
 
@@ -29,6 +31,17 @@ public final class TrustedRoots {
      * @throws IllegalStateException brak zasobu albo niepoprawny certyfikat (błąd programu, nie danych)
      */
     public static SSLContext withJdkRootsAnd(String... resources) {
+        try {
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(null, new TrustManager[]{trustManager(resources)}, null);
+            return context;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Nie udało się przygotować kontekstu TLS", e);
+        }
+    }
+
+    /** Menedżer zaufania z certyfikatami głównymi JDK i certyfikatami z podanych zasobów. */
+    static X509TrustManager trustManager(String... resources) {
         try {
             KeyStore trusted = KeyStore.getInstance(KeyStore.getDefaultType());
             trusted.load(null, null);
@@ -45,11 +58,7 @@ public final class TrustedRoots {
                     trusted.setCertificateEntry("extra-" + resource, certificates.generateCertificate(in));
                 }
             }
-            TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            factory.init(trusted);
-            SSLContext context = SSLContext.getInstance("TLS");
-            context.init(null, factory.getTrustManagers(), null);
-            return context;
+            return x509(trusted);
         } catch (GeneralSecurityException | IOException e) {
             throw new IllegalStateException("Nie udało się przygotować zaufanych certyfikatów TLS", e);
         }
@@ -57,8 +66,13 @@ public final class TrustedRoots {
 
     /** Menedżer zaufania z domyślnymi certyfikatami głównymi JDK ({@code cacerts}). */
     static X509TrustManager jdkRoots() throws GeneralSecurityException {
+        return x509(null);
+    }
+
+    /** @param store magazyn zaufanych certyfikatów; null = domyślny JDK */
+    private static X509TrustManager x509(KeyStore store) throws GeneralSecurityException {
         TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        factory.init((KeyStore) null);
+        factory.init(store);
         return Arrays.stream(factory.getTrustManagers())
                 .filter(X509TrustManager.class::isInstance).map(X509TrustManager.class::cast)
                 .findFirst().orElseThrow(() -> new IllegalStateException("Brak domyślnego menedżera zaufania JDK"));

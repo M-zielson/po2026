@@ -1,14 +1,24 @@
-import type { ComparisonResponse, EstateConfig, SimulationRequest, SimulationResponse } from './types'
+import type { ApiErrorBody, ApiProblem, ComparisonResponse, EstateConfig, SimulationRequest, SimulationResponse } from './types'
 
-/** Błąd z API: kod HTTP i czytelny komunikat z pola "error" odpowiedzi. */
+/**
+ * Błąd z API: kod HTTP, czytelny komunikat z pola "error" i problemy z zapytaniem (pole + opis).
+ * Przy kilku problemach komunikat ma je w kolejnych liniach – panel pokazuje go wprost.
+ */
 export class ApiError extends Error {
   readonly status: number
+  readonly problems: ApiProblem[]
 
-  constructor(status: number, message: string) {
-    super(message)
+  constructor(status: number, message: string, problems: ApiProblem[] = []) {
+    super(problems.length > 1 ? [message, ...problems.map(problemLine)].join('\n') : message)
     this.name = 'ApiError'
     this.status = status
+    this.problems = problems
   }
+}
+
+/** Jedna linia problemu, np. „• outages[0].assetId: Nie ma elementu…”. */
+export function problemLine(problem: ApiProblem): string {
+  return problem.field ? `• ${problem.field}: ${problem.message}` : `• ${problem.message}`
 }
 
 /** Funkcja pobierająca – domyślnie fetch przeglądarki; testy podstawiają własną. */
@@ -72,19 +82,25 @@ async function send(fetchFn: Fetch, url: string, init?: RequestInit): Promise<Re
     throw new ApiError(0, 'Brak połączenia z serwerem – czy działa java -jar vpp-app.jar --serve?')
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await errorMessage(response))
+    throw await apiError(response)
   }
   return response
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function apiError(response: Response): Promise<ApiError> {
   try {
-    const body = (await response.json()) as { error?: unknown }
+    const body = (await response.json()) as Partial<ApiErrorBody>
     if (typeof body.error === 'string') {
-      return body.error
+      const problems = Array.isArray(body.problems) ? body.problems.filter(isProblem) : []
+      return new ApiError(response.status, body.error, problems)
     }
   } catch {
     // odpowiedź bez JSON-a – komunikat z samego kodu HTTP
   }
-  return `Błąd serwera (HTTP ${response.status})`
+  return new ApiError(response.status, `Błąd serwera (HTTP ${response.status})`)
+}
+
+function isProblem(value: unknown): value is ApiProblem {
+  const problem = value as ApiProblem | null
+  return typeof problem?.field === 'string' && typeof problem.message === 'string'
 }

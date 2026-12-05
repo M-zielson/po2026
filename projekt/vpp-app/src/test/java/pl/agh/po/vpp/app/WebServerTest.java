@@ -380,6 +380,98 @@ class WebServerTest {
         assertThat(body(response).get("error").asText()).contains("nie obsługuje");
     }
 
+    // ---------- walidacja ustawień i polskie komunikaty ----------
+
+    /** Jedyny problem z odpowiedzi 400: [pole, opis]. */
+    private List<String> onlyProblem(HttpResponse<String> response) throws IOException {
+        assertThat(response.statusCode()).isEqualTo(400);
+        JsonNode problems = body(response).required("problems");
+        assertThat(problems).hasSize(1);
+        return List.of(problems.get(0).required("field").asText(), problems.get(0).required("message").asText());
+    }
+
+    @Test
+    void wszystkieBledneUstawieniaNarazZPolami() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/compare", """
+                {"date": "2025-06-21", "exportLimitKw": -5,
+                 "outages": [{"assetId": "wiatrak-9", "from": "14:00", "to": "18:00"},
+                             {"assetId": "grid", "from": "01:00", "to": "02:00"},
+                             {"assetId": "wind-1", "from": "10:00", "to": "12:00"},
+                             {"assetId": "wind-1", "from": "11:00", "to": "13:00"}]}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        JsonNode body = body(response);
+        assertThat(body.required("error").asText()).isEqualTo("Niepoprawne ustawienia operatora (4 problemy)");
+        List<String> fields = new ArrayList<>();
+        body.required("problems").forEach(problem -> fields.add(problem.required("field").asText()));
+        assertThat(fields).containsExactly("outages[0].assetId", "outages[1].assetId", "outages[3]", "exportLimitKw");
+        assertThat(body.required("problems").get(0).required("message").asText()).contains("„wiatrak-9”", "wind-1");
+    }
+
+    @Test
+    void walidacjaPrzedSilnikiemPokazujePrawdziwyPowod() throws Exception {
+        startWithEngine();
+
+        List<String> problem = onlyProblem(post("/api/simulate", """
+                {"date": "2025-06-21", "outages": [{"assetId": "wiatrak-9", "from": "14:00", "to": "18:00"}]}"""));
+
+        assertThat(problem.get(1)).contains("Nie ma elementu").doesNotContain("nie obsługuje");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {"date": "2025-06-21", "batteryMode": "TURBO"}                                       | batteryMode       | „TURBO” – dozwolone: AUTO, CHARGE_NOW, HOLD_FOR_EVENING
+            {"date": "2025-06-21", "strategy": "cenowa"}                                         | strategy          | dozwolone: RULE_BASED, PRICE_BASED
+            {"date": "21.06.2025"}                                                               | date              | „21.06.2025” – oczekiwano daty w formacie RRRR-MM-DD
+            {"date": "2025-06-21", "outages": [{"assetId": "wind-1", "from": "25:00", "to": "14:00"}]} | outages[0].from | „25:00” – oczekiwano godziny w formacie GG:MM
+            {"date": "2025-06-21", "exportLimitKw": "dużo"}                                      | exportLimitKw     | „dużo” – oczekiwano liczby
+            {"date": "2025-06-21", "seed": 1.5}                                                  | seed              | oczekiwano liczby całkowitej
+            {"date": "2025-06-21", "outages": {"assetId": "wind-1"}}                             | outages           | oczekiwano listy
+            {"date": "2025-06-21", "sed": 7}                                                     | sed               | Nieznane pole „sed” – dozwolone: batteryMode, date
+            {"date": "2025-06-21", "outages": [{"assetId": "wind-1", "from": "18:00", "to": "14:00"}]} | outages[0]      | Awaria 'wind-1': początek musi być przed końcem
+            {"date": "2025-06-21", "prices": "tge"}                                              | prices            | Nieznane źródło cen: tge (dozwolone: pse, synthetic)
+            """)
+    void bladOdczytuJsonPoPolskuZeSciezkaPola(String json, String field, String message) throws Exception {
+        startWithEngine();
+
+        List<String> problem = onlyProblem(post("/api/simulate", json));
+
+        assertThat(problem.get(0)).isEqualTo(field);
+        assertThat(problem.get(1)).contains(message).doesNotContain("Cannot", "java.", "deserialize");
+    }
+
+    @Test
+    void zepsutyJsonZMiejscemBledu() throws Exception {
+        startWithEngine();
+
+        List<String> problem = onlyProblem(post("/api/simulate", "{\"date\": "));
+
+        assertThat(problem.get(1)).startsWith("Treść zapytania nie jest poprawnym JSON-em (wiersz 1");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"''", "null"}, emptyValue = "")
+    void pustaTrescTo400ZamiastBleduSerwera(String json) throws Exception {
+        startWithEngine();
+
+        List<String> problem = onlyProblem(post("/api/simulate", json));
+
+        assertThat(problem.get(1)).startsWith("Brak treści");
+    }
+
+    @Test
+    void bladBezProblemowNieMaPolaProblems() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/simulate", """
+                {"date": "2025-06-21", "batteryMode": "CHARGE_NOW"}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).has("problems")).isFalse();
+    }
+
     @Test
     void brakPogodyTo503() throws Exception {
         startWithEngine();

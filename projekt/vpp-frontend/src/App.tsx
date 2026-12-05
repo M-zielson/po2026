@@ -5,7 +5,9 @@ import type { EstateConfig } from './types'
 import { PanelView } from './views/PanelView'
 import { AssetReading } from './components/AssetReading'
 import { toChartSeries } from './chartData'
+import { useComparison } from './comparisonSession'
 import { useSimulationSession } from './simulationSession'
+import { ComparisonView } from './views/ComparisonView'
 
 // Widok osiedla (Three.js) ładowany osobno: panel otwiera się bez pobierania biblioteki 3D.
 const EstateView = lazy(() => import('./views/EstateView').then((module) => ({ default: module.EstateView })))
@@ -35,6 +37,8 @@ function useEstate(): { estate: EstateConfig | null; error: string | null } {
 
 function SimulationViews({ estate, view }: { estate: EstateConfig; view: View }) {
   const session = useSimulationSession(view === 'panel')
+  // Wynik porównania zostaje po przełączeniu zakładek; nie zmienia sesji panelu i makiety.
+  const comparison = useComparison()
   const [assetId, selectAsset] = useState<string | null>(estate.assets[0]?.id ?? null)
   const { response, index } = session
   const series = useMemo(() => response && toChartSeries(response.result), [response])
@@ -52,6 +56,7 @@ function SimulationViews({ estate, view }: { estate: EstateConfig; view: View })
       </div>
     </div>}
     {view === 'panel' ? <PanelView estate={estate} session={session} series={series} />
+      : view === 'porownanie' ? <ComparisonView estate={estate} comparison={comparison} initial={session.request} />
       : <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
           <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
             session={session} labels={series?.labels ?? []} />

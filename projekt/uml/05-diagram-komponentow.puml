@@ -9,6 +9,7 @@ node "Przeglądarka" {
         component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans i assetId)" as Session
         component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts)" as Panel
         component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz, TimeBar)" as Scene
+        component "ComparisonView\n(#/porownanie: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
         component "energyLayer.ts\n(świecące kable,\npłynące punkty)" as Energy
@@ -17,6 +18,7 @@ node "Przeglądarka" {
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
         Session --> Panel : formularz, wynik i serie
         Panel --> Session : selectStep() z dziennika doby
+        Session --> Compare : dzień i pogoda z formularza\n(własny wynik – useComparison)
         Session --> Scene : wynik, kwadrans i assetId
         Scene --> Session : selectStep() z paska czasu
         Scene --> Flows : zasoby, StepResult
@@ -52,11 +54,13 @@ folder "projekt/data" {
 cloud "Open-Meteo\n(Forecast / Historical API)" as OpenMeteo
 
 Operator --> Panel
+Operator --> Compare
 Operator --> Scene
 Operator --> Cli : wiersz poleceń
 Front --> Http : GET /api/estate
 Session --> Http : POST /api/simulate (JSON)
 Panel --> Http : POST /api/simulate/csv\n(Pobierz CSV)
+Compare --> Http : POST /api/compare
 Front ..> Http : GET / (strona)
 Http - Web
 Web --> Static : serwuje stronę

@@ -152,6 +152,34 @@ export interface SimulationEvent {
   description: string
 }
 
+/**
+ * Porównanie strategii (StrategyComparison w vpp-data); różnice to cenowa − regułowa.
+ * Koszt z korektą = koszt dnia − energia w magazynie na koniec doby × średnia cena doby.
+ */
+export interface StrategyComparison {
+  averagePricePlnPerKwh: number
+  ruleFinalSocKwh: number
+  priceFinalSocKwh: number
+  ruleAdjustedCostPln: number
+  priceAdjustedCostPln: number
+  netCostDifferencePln: number
+  adjustedCostDifferencePln: number
+  importDifferenceKwh: number
+  exportDifferenceKwh: number
+  selfSufficiencyDifference: number | null
+  peakImportDifferenceKw: number
+  finalSocDifferenceKwh: number
+  /** Tańsza po korekcie o magazyn; null = remis. */
+  cheaper: StrategyType | null
+}
+
+/** Odpowiedź POST /api/compare – ta sama doba policzona obiema strategiami. */
+export interface ComparisonResponse {
+  ruleBased: SimulationResponse
+  priceBased: SimulationResponse
+  comparison: StrategyComparison
+}
+
 /** Odpowiedź POST /api/simulate */
 export interface SimulationResponse {
   result: SimulationResult

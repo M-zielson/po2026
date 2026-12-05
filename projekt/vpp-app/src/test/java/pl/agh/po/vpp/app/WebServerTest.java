@@ -411,4 +411,68 @@ class WebServerTest {
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(body(response).get("error").asText()).isNotBlank();
     }
+
+    // ---------- POST /api/compare ----------
+
+    @Test
+    void porownanieObuStrategiiNaTejSamejDobie() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/compare", """
+                {"date": "2025-06-21", "weather": "openmeteo", "seed": 42, "strategy": "PRICE_BASED"}""");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = body(response);
+        JsonNode rule = body.required("ruleBased");
+        JsonNode price = body.required("priceBased");
+        JsonNode comparison = body.required("comparison");
+        // pole strategy zapytania jest pomijane: zawsze obie strategie
+        assertThat(rule.at("/result/settings/strategy").asText()).isEqualTo("RULE_BASED");
+        assertThat(price.at("/result/settings/strategy").asText()).isEqualTo("PRICE_BASED");
+        JsonNode ruleSteps = rule.at("/result/steps");
+        JsonNode priceSteps = price.at("/result/steps");
+        assertThat(priceSteps).hasSize(96);
+        for (int i = 0; i < priceSteps.size(); i++) {
+            assertThat(priceSteps.get(i).required("conditions")).isEqualTo(ruleSteps.get(i).required("conditions"));
+        }
+        assertThat(comparison.required("netCostDifferencePln").asDouble()).isCloseTo(
+                price.at("/metrics/netCostPln").asDouble() - rule.at("/metrics/netCostPln").asDouble(), within(1e-9));
+        assertThat(comparison.required("priceFinalSocKwh").asDouble())
+                .isEqualTo(priceSteps.get(95).required("batterySocKwh").asDouble());
+        assertThat(rule.required("events")).isNotEmpty();
+        assertThat(price.required("events")).isNotEmpty();
+    }
+
+    @Test
+    void porownanieDajeTeSameDobyCoOsobneSymulacje() throws Exception {
+        startWithEngine();
+        String request = """
+                {"date":"2025-10-18","weather":"synthetic","seed":7,"strategy":"%s"}""";
+
+        JsonNode comparison = body(post("/api/compare", request.formatted("RULE_BASED")));
+
+        assertThat(comparison.required("ruleBased")).isEqualTo(body(post("/api/simulate", request.formatted("RULE_BASED"))));
+        assertThat(comparison.required("priceBased")).isEqualTo(body(post("/api/simulate", request.formatted("PRICE_BASED"))));
+    }
+
+    @Test
+    void porownanieBezPogodyTo503() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/compare", """
+                {"date": "2025-01-15", "weather": "openmeteo"}""");
+
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(body(response).get("error").asText()).contains("Brak internetu");
+    }
+
+    @Test
+    void porownanieBezDatyTo400() throws Exception {
+        startWithEngine();
+
+        HttpResponse<String> response = post("/api/compare", "{\"weather\": \"synthetic\"}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(body(response).get("error").asText()).isNotBlank();
+    }
 }

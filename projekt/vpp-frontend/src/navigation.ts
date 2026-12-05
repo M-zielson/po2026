@@ -1,14 +1,15 @@
 /**
- * Nawigacja między dwoma widokami przez adres z #, bez dodatkowej biblioteki:
- * /#/panel – panel operatora, /#/osiedle – widok osiedla. Odświeżenie strony i przycisk
+ * Nawigacja między widokami przez adres z #, bez dodatkowej biblioteki:
+ * /#/panel – panel operatora, /#/osiedle – widok osiedla, /#/porownanie – porównanie strategii. Odświeżenie strony i przycisk
  * „wstecz” w przeglądarce działają, bo widok wynika z adresu.
  */
 
-export type View = 'panel' | 'osiedle'
+export type View = 'panel' | 'osiedle' | 'porownanie'
 
 export const VIEWS: readonly { view: View; label: string }[] = [
   { view: 'panel', label: 'Panel operatora' },
   { view: 'osiedle', label: 'Widok osiedla' },
+  { view: 'porownanie', label: 'Porównanie strategii' },
 ]
 
 export const DEFAULT_VIEW: View = 'panel'

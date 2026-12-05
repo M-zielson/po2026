@@ -458,6 +458,23 @@ package "vpp-data (pl.agh.po.vpp.data)" {
             + MetricsCalculator(exportPriceFactor : double)
             + calculate(r : SimulationResult) : DayMetrics
         }
+        class StrategyComparison <<record>> {
+            averagePricePlnPerKwh : double
+            ruleFinalSocKwh : double
+            priceFinalSocKwh : double
+            ruleAdjustedCostPln : double
+            priceAdjustedCostPln : double
+            netCostDifferencePln : double
+            adjustedCostDifferencePln : double
+            importDifferenceKwh : double
+            exportDifferenceKwh : double
+            selfSufficiencyDifference : Double
+            peakImportDifferenceKw : double
+            finalSocDifferenceKwh : double
+            cheaper : StrategyType
+            --
+            + {static} between(rule : SimulationResult, ruleDay : DayMetrics,\n  price : SimulationResult, priceDay : DayMetrics) : StrategyComparison
+        }
         class DayMetrics <<record>> {
             productionKwh : double
             consumptionKwh : double
@@ -498,6 +515,9 @@ EventLogListener ..> SimulationEvent : <<create>>
 SimulationEvent --> EventType
 MetricsCalculator ..> SimulationResult
 MetricsCalculator ..> DayMetrics : <<create>>
+StrategyComparison ..> DayMetrics
+StrategyComparison ..> SimulationResult
+StrategyComparison --> StrategyType : cheaper
 
 package "vpp-app (pl.agh.po.vpp.app)" {
     class Main <<final>> {
@@ -514,6 +534,9 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         cacheDir : Path
         serve : boolean
         port : int
+        pricesCsv : Path
+        strategy : StrategyType
+        compare : boolean
         --
         + {static} parse(args : String[], today : LocalDate) : CliOptions
     }
@@ -523,6 +546,13 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         - realWeather : WeatherProvider
         + {static} withOpenMeteo(e : EstateConfig, s : DaySimulator, cacheDir : Path) : SimulationService
         + simulate(r : SimulationRequest, listeners : List<SimulationListener>) : SimulationResponse
+        + compare(r : SimulationRequest) : ComparisonResponse
+        - run(t : Timeline, s : OperatorSettings, w : WeatherProvider,\n  p : PriceProvider, listeners : List<SimulationListener>) : SimulationResponse
+    }
+    class ComparisonResponse <<record>> {
+        ruleBased : SimulationResponse
+        priceBased : SimulationResponse
+        comparison : StrategyComparison
     }
     class SimulationRequest <<record>> {
         date : LocalDate
@@ -547,6 +577,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         GET /api/estate
         POST /api/simulate
         POST /api/simulate/csv
+        POST /api/compare
     }
     enum WeatherSource {
         OPENMETEO
@@ -568,6 +599,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
     class ConsoleMetricsFormatter <<final>> {
         + {static} format(m : DayMetrics) : String
         + {static} formatEvents(e : List<SimulationEvent>, zone : ZoneId) : String
+        + {static} formatComparison(c : ComparisonResponse) : String
     }
 }
 
@@ -599,6 +631,12 @@ SimulationRequest ..> OperatorSettings : <<create>>
 SimulationResponse --> SimulationResult
 SimulationResponse --> DayMetrics
 SimulationResponse *-- "0..*" SimulationEvent
+ComparisonResponse *-- "2" SimulationResponse : regułowa i cenowa
+ComparisonResponse *-- "1" StrategyComparison
+SimulationService ..> ComparisonResponse : <<create>>
+SimulationService ..> StrategyComparison
+WebServer ..> ComparisonResponse : JSON
+ConsoleMetricsFormatter ..> ComparisonResponse
 SimulationService ..> EventLogListener : <<create>> na każdą dobę
 WebServer ..> CsvExporter : /api/simulate/csv
 ConsoleMetricsFormatter ..> SimulationEvent
@@ -608,6 +646,12 @@ DaySimulator ..> SimulationResult : <<create>>
 note bottom of EngineDaySimulator
   Adapter silnika M2: budynki, PV, wiatrak,
   bateria, strategia regułowa i GRID.
+end note
+
+note bottom of StrategyComparison
+  Różnice: cenowa − regułowa. Koszt z korektą = koszt dnia
+  − energia w magazynie na koniec doby × średnia cena doby
+  (obie strategie zaczynają z tym samym stanem magazynu).
 end note
 
 note bottom of EventLogListener

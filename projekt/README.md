@@ -328,6 +328,7 @@ cd projekt
 mvn -B -q package -DskipTests
 java -jar vpp-app/target/vpp-app.jar --date 2025-06-21                     # prawdziwa pogoda
 java -jar vpp-app/target/vpp-app.jar --date 2026-06-21 --weather synthetic # bez internetu, dowolny dzień
+java -jar vpp-app/target/vpp-app.jar --date 2025-06-21 --compare           # obie strategie, tabela różnic
 ```
 
 | Opcja | Znaczenie | Domyślnie |
@@ -340,6 +341,7 @@ java -jar vpp-app/target/vpp-app.jar --date 2026-06-21 --weather synthetic # bez
 | `--seed LICZBA` | ziarno danych syntetycznych (cen oraz pogody przy `synthetic`); ten sam seed i dzień dają ten sam wynik | `42` |
 | `--prices-csv PLIK` | plik cen dla konsoli lub serwera HTTP | ceny syntetyczne |
 | `--strategy TYP` | strategia w trybie konsolowym | `RULE_BASED` |
+| `--compare` | policz dobę obiema strategiami i wypisz tabelę różnic zamiast zapisywać CSV (patrz [Porównanie strategii](#m32--porównanie-strategii)); nie łączy się z `--serve` | |
 | `--estate PLIK` | plik opisu osiedla | `data/estate.json` |
 | `--out PLIK` | plik wynikowy CSV | `wynik-<data>.csv` |
 | `--help` | pomoc | |
@@ -379,7 +381,50 @@ również przy zmianie czasu. Przed importem cen w PLN/MWh podziel je przez 1000
 
 Porównuj strategie dla tej samej daty, pogody, cen i początkowego SoC. Koszt netto
 uwzględnia energię wymienioną z siecią w każdym kroku i jego cenę. Końcowy SoC
-może być różny, więc przy interpretacji kosztu sprawdź także wykres magazynu.
+może być różny, więc przy interpretacji kosztu sprawdź także wykres magazynu –
+albo użyj [porównania strategii](#m32--porównanie-strategii), które robi to automatycznie.
+
+### M3.2 · Porównanie strategii
+
+Zakładka **Porównanie strategii** w panelu (`#/porownanie`), opcja `--compare` w konsoli i
+[`POST /api/compare`](#post-apicompare) liczą ten sam dzień obiema strategiami. Pogodę i ceny serwer
+pobiera **raz** i podaje obu strategiom (`SimulationService.compare`), więc różnica wyników wynika tylko
+ze strategii – także dla bieżących dni, dla których prognoza Open-Meteo mogłaby się zmienić między pobraniami.
+
+![Porównanie strategii – doba 2025-06-21](docs/img/porownanie-strategii.png)
+
+Przykład dla 21.06.2025 (prawdziwa pogoda z cache, ceny syntetyczne z seeda 42):
+
+| | regułowa | cenowa | różnica |
+|---|---|---|---|
+| Koszt dnia | 42,55 zł | 56,66 zł | +14,10 zł |
+| Koszt z korektą o magazyn | 42,55 zł | 0,93 zł | −41,62 zł |
+| Import / eksport | 505 / 669 kWh | 855 / 925 kWh | +349 / +256 kWh |
+| Samowystarczalność | 63,6% | 38,4% | −25,2 pp |
+| Magazyn na koniec doby | 0 kWh | 94,9 kWh | +94,9 kWh |
+
+Sam koszt dnia mówi „regułowa taniej o 14 zł”, ale regułowa zużyła energię, z którą magazyn zaczął dobę,
+a cenowa zostawiła w nim prawie 95 kWh na następny dzień. Dlatego `StrategyComparison` (moduł `vpp-data`)
+liczy też **koszt z korektą o magazyn**:
+
+```
+koszt z korektą = koszt dnia − energia w magazynie na koniec doby × średnia cena doby
+```
+
+Obie strategie zaczynają dobę z tym samym stanem magazynu, więc na różnicę wpływa tylko stan końcowy.
+Wycena po średniej cenie to założenie upraszczające: energia z magazynu zastąpi następnego dnia zakup
+z sieci, a nie wiemy, w której godzinie. Tańszą strategię wybieramy po koszcie z korektą; różnica poniżej
+1 grosza to remis. Wszystkie różnice to **cenowa − regułowa** (ujemna różnica kosztu = cenowa taniej).
+
+W zakładce porównania:
+- **tabela** z wartościami obu strategii i różnicą; lepsza wartość jest wyróżniona (dla kosztu, importu,
+  samowystarczalności i szczytu importu – eksport i magazyn na koniec doby nie są oceniane),
+- **koszt doby narastająco** – widać, o której godzinie strategie się rozchodzą (cenowa dokupuje
+  energię w taniej nocy, więc rano jest droższa),
+- **magazyn obu strategii na tle ceny** – cenowa ładuje przy cenie poniżej progu i trzyma energię,
+- **dzienniki doby** obu strategii obok siebie.
+
+Wynik porównania zostaje po przełączeniu zakładek i nie zmienia doby pokazanej w panelu i na makiecie.
 
 ### Model poboru M1
 
@@ -478,6 +523,31 @@ z nagłówkiem `Content-Disposition: attachment; filename="wynik-<data>.csv"`, w
 [Format pliku CSV](#format-pliku-csv-z-wynikami) (z kolumną `events`). Serwer liczy dobę od nowa –
 przy tym samym zapytaniu wynik jest ten sam (stały seed, pogoda z cache), więc niczego nie przechowuje
 między zapytaniami. Błędy jak niżej, jako JSON.
+
+### `POST /api/compare`
+
+Ten sam dzień policzony strategią regułową i cenową – treść zapytania jak w `POST /api/simulate`,
+pole `strategy` jest pomijane. Odpowiedź:
+
+```json
+{
+  "ruleBased":  { "result": ..., "metrics": ..., "events": [...] },
+  "priceBased": { "result": ..., "metrics": ..., "events": [...] },
+  "comparison": {
+    "averagePricePlnPerKwh": 0.587,
+    "ruleFinalSocKwh": 0.0, "priceFinalSocKwh": 94.9,
+    "ruleAdjustedCostPln": 42.55, "priceAdjustedCostPln": 0.93,
+    "netCostDifferencePln": 14.10, "adjustedCostDifferencePln": -41.62,
+    "importDifferenceKwh": 349.4, "exportDifferenceKwh": 256.4,
+    "selfSufficiencyDifference": -0.252, "peakImportDifferenceKw": 16.1,
+    "finalSocDifferenceKwh": 94.9, "cheaper": "PRICE_BASED"
+  }
+}
+```
+
+Obie doby mają ten sam format co odpowiedź `/api/simulate`; różnice to cenowa − regułowa, a `cheaper`
+to tańsza strategia po korekcie o magazyn (`null` = remis) – patrz [Porównanie strategii](#m32--porównanie-strategii).
+Błędy jak niżej.
 
 ### Błędy
 
@@ -638,6 +708,8 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 - **Dziennik doby** pod kartami: zdarzenia z godziną i kolorową kropką według rodzaju. Kliknięcie zdarzenia
   przenosi panel (i makietę) do jego kwadransa. Przycisk **Pobierz CSV** zapisuje wyniki wszystkich
   kwadransów z dziennikiem w jednym pliku – dla doby, która jest na ekranie, nawet jeśli formularz zmieniono.
+- Zakładka **Porównanie strategii** liczy ten sam dzień obiema strategiami – patrz
+  [Porównanie strategii](#m32--porównanie-strategii).
 - Wybierz kwadrans i obiekt, aby odczytać jego produkcję i pobór. Panel i makieta zachowują
   ten sam wynik, czas i obiekt przy przełączaniu zakładek. Po przeliczeniu doby czas wraca
   do pierwszego kwadransa. Odświeżenie strony rozpoczyna nową sesję.
@@ -665,6 +737,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem, kody błędów |
 | [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
+| [`02-sekwencja-porownanie-strategii.puml`](uml/02-sekwencja-porownanie-strategii.puml) | porównanie strategii: pogoda i ceny pobrane raz, dwie doby, różnice i koszt z korektą o magazyn |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
 | [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn), słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |

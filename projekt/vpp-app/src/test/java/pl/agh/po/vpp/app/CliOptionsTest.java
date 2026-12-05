@@ -117,4 +117,19 @@ class CliOptionsTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("1–65535");
     }
+
+    @Test
+    void flagaPorownaniaBezWartosci() {
+        CliOptions options = parse("--compare", "--date", "2025-06-21");
+
+        assertThat(options.compare()).isTrue();
+        assertThat(options.date()).isEqualTo(LocalDate.of(2025, 6, 21));
+        assertThat(parse().compare()).isFalse();
+    }
+
+    @Test
+    void porownanieZSerweremToBlad() {
+        assertThatThrownBy(() -> parse("--serve", "--compare"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("--compare");
+    }
 }

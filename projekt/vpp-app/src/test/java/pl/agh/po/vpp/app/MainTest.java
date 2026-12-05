@@ -176,4 +176,19 @@ class MainTest {
         assertThat(exitCode).isEqualTo(Main.EXIT_DATA_ERROR);
         assertThat(err()).contains("Błąd: Brak pogody dla 2099-01-01", "--weather synthetic");
     }
+
+    @Test
+    void porownanieStrategiiWypisujeTabeleBezPlikuCsv(@TempDir Path dir) {
+        Path csv = dir.resolve("wynik.csv");
+
+        int exitCode = run("--date", "2025-06-21", "--compare", "--estate", ESTATE, "--cache-dir", SAVED_WEATHER,
+                "--out", csv.toString());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_OK);
+        assertThat(out()).contains("Porównanie strategii", "regułowa", "cenowa", "różnica",
+                "Koszt dnia [PLN]", "Koszt z korektą [PLN]", "Magazyn na koniec [kWh]", "Po korekcie o magazyn");
+        assertThat(out()).doesNotContain("Strategia magazynu:");
+        assertThat(csv).doesNotExist();
+        assertThat(err()).doesNotContain("Błąd");
+    }
 }

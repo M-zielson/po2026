@@ -1,5 +1,6 @@
 import type { EChartsCoreOption } from 'echarts/core'
 import type { ChartSeries } from './chartData'
+import type { ComparisonSeries } from './comparison'
 
 /** Kolory wykresów zależne od jasnego / ciemnego motywu strony. */
 export interface ChartColors {
@@ -21,6 +22,8 @@ const COLOR = {
   soc: '#14b8a6',
   price: '#f97316',
   sun: '#facc15',
+  rule: '#3b82f6',
+  priceStrategy: '#e0a100',
 }
 
 function number(value: number, digits: number): string {
@@ -28,7 +31,7 @@ function number(value: number, digits: number): string {
 }
 
 /** Wspólna część wszystkich wykresów: oś czasu, siatka, legenda, dymek po najechaniu. */
-function base(series: ChartSeries, colors: ChartColors, unit: string, digits: number) {
+function base(series: { labels: string[] }, colors: ChartColors, unit: string, digits: number) {
   return {
     backgroundColor: 'transparent',
     textStyle: { color: colors.text },
@@ -104,6 +107,36 @@ export function conditionsChart(series: ChartSeries, colors: ChartColors): EChar
     series: [
       line('Cena energii [zł/kWh]', series.pricePlnPerKwh, COLOR.price, { step: 'end' }),
       line('Promieniowanie [W/m²]', series.irradianceWm2, COLOR.sun, { yAxisIndex: 1, areaStyle: { opacity: 0.1 } }),
+    ],
+  }
+}
+
+/** Porównanie 1: koszt doby narastająco dla obu strategii [zł] – widać, kiedy linie się rozchodzą. */
+export function comparisonCostChart(series: ComparisonSeries, colors: ChartColors): EChartsCoreOption {
+  return {
+    ...base(series, colors, 'zł', 2),
+    yAxis: valueAxis('zł', colors),
+    series: [
+      line('Strategia regułowa', series.ruleCostPln, COLOR.rule),
+      line('Strategia cenowa', series.priceCostPln, COLOR.priceStrategy),
+    ],
+  }
+}
+
+/** Porównanie 2: stan magazynu obu strategii [kWh] na tle ceny energii [zł/kWh] na drugiej osi. */
+export function comparisonBatteryChart(series: ComparisonSeries, colors: ChartColors): EChartsCoreOption {
+  return {
+    ...base(series, colors, '', 2),
+    yAxis: [valueAxis('kWh', colors), { ...valueAxis('zł/kWh', colors), splitLine: { show: false } }],
+    tooltip: {
+      trigger: 'axis',
+      valueFormatter: (value: unknown) => (typeof value === 'number' ? number(value, 2) : '—'),
+    },
+    series: [
+      line('Magazyn – regułowa [kWh]', series.ruleSocKwh, COLOR.rule),
+      line('Magazyn – cenowa [kWh]', series.priceSocKwh, COLOR.priceStrategy),
+      line('Cena energii [zł/kWh]', series.pricePlnPerKwh, COLOR.price,
+        { step: 'end', yAxisIndex: 1, lineStyle: { width: 1, type: 'dashed' } }),
     ],
   }
 }

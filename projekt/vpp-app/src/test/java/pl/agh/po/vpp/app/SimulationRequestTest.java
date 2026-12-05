@@ -19,9 +19,10 @@ class SimulationRequestTest {
 
     @Test
     void brakujacePolaDostajaWartosciDomyslne() {
-        SimulationRequest request = new SimulationRequest(DAY, null, null, null, null, null, null);
+        SimulationRequest request = new SimulationRequest(DAY, null, null, null, null, null, null, null);
 
         assertThat(request.weather()).isEqualTo(WeatherSource.OPENMETEO);
+        assertThat(request.prices()).isEqualTo(PriceSource.PSE);
         assertThat(request.seed()).isEqualTo(42L);
         assertThat(request.outages()).isEmpty();
         assertThat(request.operatorSettings()).isEqualTo(OperatorSettings.defaults());
@@ -29,7 +30,7 @@ class SimulationRequestTest {
 
     @Test
     void brakDatyToBlad() {
-        assertThatThrownBy(() -> new SimulationRequest(null, null, null, null, null, null, null))
+        assertThatThrownBy(() -> new SimulationRequest(null, null, null, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Brak daty");
     }
@@ -38,7 +39,7 @@ class SimulationRequestTest {
     void ustawieniaOperatoraZZapytania() {
         AssetOutage outage = new AssetOutage("wind-1", LocalTime.of(14, 0), LocalTime.of(18, 0));
         SimulationRequest request = new SimulationRequest(DAY, WeatherSource.SYNTHETIC, 7L,
-                StrategyType.PRICE_BASED, BatteryMode.HOLD_FOR_EVENING, List.of(outage), 20.0);
+                StrategyType.PRICE_BASED, BatteryMode.HOLD_FOR_EVENING, List.of(outage), 20.0, PriceSource.SYNTHETIC);
 
         OperatorSettings settings = request.operatorSettings();
 
@@ -47,6 +48,15 @@ class SimulationRequestTest {
         assertThat(settings.outages()).containsExactly(outage);
         assertThat(settings.exportLimitKw()).isEqualTo(20.0);
         assertThat(settings.seed()).isEqualTo(7L);
+        assertThat(request.prices()).isEqualTo(PriceSource.SYNTHETIC);
+    }
+
+    @Test
+    void zrodloCenZNazwyOpcji() {
+        assertThat(PriceSource.fromOption("pse")).isEqualTo(PriceSource.PSE);
+        assertThat(PriceSource.SYNTHETIC.optionValue()).isEqualTo("synthetic");
+        assertThatThrownBy(() -> PriceSource.fromOption("tge"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("dozwolone: pse, synthetic");
     }
 
     @Test

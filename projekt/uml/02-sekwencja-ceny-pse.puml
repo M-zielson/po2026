@@ -1,0 +1,64 @@
+@startuml
+title Sekwencja - ceny energii: RCE z PSE przez cache, z zapasem syntetycznym (M3)
+autonumber
+
+participant "SimulationService\n(vpp-app)" as Service
+participant "CachingPriceProvider\n(vpp-data, dekorator)" as Cache
+database "data/price-cache/\n<data>.csv" as Files
+participant "PseRcePriceProvider\n(vpp-data)" as Pse
+participant "HttpFetcher:\nJdkHttpFetcher + TrustedRoots\n(JDK + Certum)" as Http
+participant "API PSE\n/api/rce-pln" as Api
+participant "SyntheticPriceProvider\n(vpp-data)" as Synthetic
+participant "DaySimulator\n(silnik)" as Engine
+
+Service -> Service : pricesFor(request, timeline)
+alt podano --prices-csv
+    Service -> Service : CsvPriceProvider(plik)\nPriceInfo(CSV, nazwa pliku)
+else prices = synthetic
+    Service -> Synthetic : pricesFor(timeline)
+    Synthetic --> Service : List<Double>\nPriceInfo(SYNTHETIC, null)
+else prices = pse (domyślnie)
+    Service -> Cache : pricesFor(timeline)
+    Cache -> Files : odczytaj plik doby
+    alt plik jest i pokrywa dobę
+        Files --> Cache : wiersze time,pricePlnPerKwh
+        Cache --> Service : List<Double> (bez internetu)
+    else brak pliku albo plik uszkodzony
+        Cache -> Pse : pricesFor(timeline)
+        alt dzień przed 2024-06-14 albo dalej niż jutro
+            Pse --> Cache : PricesUnavailableException\n(bez zapytania do API)
+        else
+            loop strony odpowiedzi (nextLink, najwyżej 5)
+                Pse -> Http : get(?$filter=business_date eq 'D')
+                Http -> Api : HTTPS GET
+                Api --> Http : JSON {value: [...]}
+                Http --> Pse : HttpResult
+            end
+            Pse -> Pse : dtime_utc − 15 min → początek kwadransu\nrce_pln [PLN/MWh] ÷ 1000 → PLN/kWh
+            alt brak notowań / niepełne / błąd HTTP / brak sieci
+                Pse --> Cache : PricesUnavailableException z opisem
+            else pełna doba (96, w dni zmiany czasu 92/100)
+                Pse --> Cache : List<Double>
+                Cache -> Files : zapis przez plik tymczasowy + przeniesienie
+            end
+        end
+        Cache --> Service : List<Double>\nalbo PricesUnavailableException
+    end
+    alt ceny RCE są
+        Service -> Service : PriceInfo(PSE_RCE, null)
+    else PricesUnavailableException
+        Service -> Synthetic : pricesFor(timeline)
+        Synthetic --> Service : List<Double>
+        Service -> Service : PriceInfo(SYNTHETIC, powód)
+    end
+end
+
+Service -> Engine : simulate(..., t -> ceny doby, ...)
+Engine --> Service : SimulationResult
+Service -> Service : SimulationResponse(result, metrics, events, priceSource)
+note right of Service
+  Brak cen nie przerywa symulacji (inaczej niż brak pogody):
+  panel pokazuje komunikat o cenach zapasowych.
+  W porównaniu strategii ceny pobieramy raz dla obu dób.
+end note
+@enduml

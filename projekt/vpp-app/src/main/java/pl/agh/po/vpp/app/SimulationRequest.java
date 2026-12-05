@@ -19,6 +19,7 @@ import java.util.List;
  * @param batteryMode   ręczny tryb magazynu; domyślnie automat
  * @param outages       awarie elementów; domyślnie brak
  * @param exportLimitKw limit eksportu [kW]; null = brak limitu
+ * @param prices        źródło cen; domyślnie {@link PriceSource#PSE} (gdy brak notowań – syntetyczne)
  */
 public record SimulationRequest(
         LocalDate date,
@@ -27,7 +28,8 @@ public record SimulationRequest(
         StrategyType strategy,
         BatteryMode batteryMode,
         List<AssetOutage> outages,
-        Double exportLimitKw) {
+        Double exportLimitKw,
+        PriceSource prices) {
 
     public SimulationRequest {
         if (date == null) {
@@ -36,15 +38,18 @@ public record SimulationRequest(
         if (weather == null) {
             weather = CliOptions.DEFAULT_WEATHER;
         }
+        if (prices == null) {
+            prices = CliOptions.DEFAULT_PRICES;
+        }
         if (seed == null) {
             seed = CliOptions.DEFAULT_SEED;
         }
         outages = outages == null ? List.of() : List.copyOf(outages);
     }
 
-    /** Zlecenie z domyślnymi ustawieniami operatora – tak liczy tryb konsolowy. */
+    /** Zlecenie z domyślnymi ustawieniami operatora i domyślnym źródłem cen. */
     public static SimulationRequest of(LocalDate date, WeatherSource weather, long seed) {
-        return new SimulationRequest(date, weather, seed, null, null, List.of(), null);
+        return new SimulationRequest(date, weather, seed, null, null, List.of(), null, null);
     }
 
     /** Ustawienia operatora dla silnika (sprawdza je też konstruktor {@link OperatorSettings}). */

@@ -84,6 +84,19 @@ class CliOptionsTest {
     }
 
     @Test
+    void zrodloCenIKatalogCacheCen() {
+        assertThat(parse().prices()).isEqualTo(PriceSource.PSE);
+        assertThat(parse().priceCacheDir()).isEqualTo(Path.of("data", "price-cache"));
+
+        CliOptions options = parse("--prices", "synthetic", "--price-cache-dir", "/tmp/ceny");
+
+        assertThat(options.prices()).isEqualTo(PriceSource.SYNTHETIC);
+        assertThat(options.priceCacheDir()).isEqualTo(Path.of("/tmp/ceny"));
+        assertThatThrownBy(() -> parse("--prices", "tge"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pse, synthetic");
+    }
+
+    @Test
     void nieznaneZrodloPogodyToBladZListaDozwolonych() {
         assertThatThrownBy(() -> parse("--weather", "meteo"))
                 .isInstanceOf(IllegalArgumentException.class)

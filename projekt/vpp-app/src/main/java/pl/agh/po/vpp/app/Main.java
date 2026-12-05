@@ -4,6 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pl.agh.po.vpp.data.EstateLoader;
 import pl.agh.po.vpp.data.export.CsvExporter;
+import pl.agh.po.vpp.data.price.PseRcePriceProvider;
+import pl.agh.po.vpp.data.weather.HttpFetcher;
 import pl.agh.po.vpp.domain.EstateConfig;
 import pl.agh.po.vpp.domain.InvalidEstateException;
 import pl.agh.po.vpp.domain.SimulationListener;
@@ -49,11 +51,14 @@ public final class Main {
      *         3 błąd symulacji w silniku
      */
     static int run(String[] args, PrintStream out, PrintStream err) {
-        return run(args, out, err, new EngineDaySimulator());
+        return run(args, out, err, new EngineDaySimulator(), PseRcePriceProvider.httpFetcher());
     }
 
-    /** Jak {@link #run(String[], PrintStream, PrintStream)}, z podanym silnikiem (testy podstawiają własny). */
-    static int run(String[] args, PrintStream out, PrintStream err, DaySimulator simulator) {
+    /**
+     * Jak {@link #run(String[], PrintStream, PrintStream)}, z podanym silnikiem i klientem HTTP dla PSE
+     * (testy podstawiają własny silnik i klienta bez internetu).
+     */
+    static int run(String[] args, PrintStream out, PrintStream err, DaySimulator simulator, HttpFetcher pseFetcher) {
         if (Arrays.asList(args).contains("--help")) {
             out.println(CliOptions.USAGE);
             return EXIT_OK;
@@ -80,7 +85,8 @@ public final class Main {
 
         SimulationService service;
         try {
-            service = SimulationService.withOpenMeteo(estate, simulator, options.cacheDir(), options.pricesCsv());
+            service = SimulationService.withRealData(estate, simulator, options.cacheDir(), options.priceCacheDir(),
+                    options.pricesCsv(), pseFetcher);
         } catch (IllegalArgumentException | UncheckedIOException e) {
             err.println("Błąd: " + e.getMessage());
             return EXIT_DATA_ERROR;
@@ -100,7 +106,8 @@ public final class Main {
             if (options.compare()) {
                 out.println("Porównanie strategii RULE_BASED i PRICE_BASED na tej samej pogodzie i cenach");
                 ComparisonResponse comparison = service.compare(new SimulationRequest(options.date(), options.weather(),
-                        options.seed(), null, null, List.of(), null));
+                        options.seed(), null, null, List.of(), null, options.prices()));
+                out.println("Ceny: " + comparison.ruleBased().priceSource().describe());
                 out.println(ConsoleMetricsFormatter.formatComparison(comparison));
                 return EXIT_OK;
             }
@@ -109,11 +116,12 @@ public final class Main {
             List<SimulationListener> listeners = List.of(new ConsoleProgressListener(out, timeline.size()));
             SimulationResponse response = service.simulate(
                     new SimulationRequest(options.date(), options.weather(), options.seed(), options.strategy(),
-                            null, List.of(), null), listeners);
+                            null, List.of(), null, options.prices()), listeners);
 
             new CsvExporter().write(response.result(), response.events(), options.outputFile());
             log.info("Zapisano {} kroków do {}", response.result().steps().size(), options.outputFile());
 
+            out.println("Ceny: " + response.priceSource().describe());
             out.println(ConsoleMetricsFormatter.format(response.metrics()));
             out.println(ConsoleMetricsFormatter.formatEvents(response.events(), timeline.zone()));
             out.println("Zapisano: " + options.outputFile());

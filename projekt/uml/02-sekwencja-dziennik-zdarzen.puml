@@ -38,7 +38,7 @@ Log -> Log : PEAK_IMPORT – kwadrans z największym poborem
 Engine --> Service : SimulationResult
 Service -> Log : events()
 Log --> Service : zdarzenia posortowane po czasie
-Service --> Server : SimulationResponse(result, metrics, events)
+Service --> Server : SimulationResponse(result, metrics, events, priceSource)
 Server --> Panel : 200 JSON
 Panel --> Operator : lista „17:45 · Magazyn rozładowany”
 

@@ -51,9 +51,10 @@ Thumbs.db
 *.log
 # Wyniki próbnych uruchomień trybu konsolowego (java -jar vpp-app.jar bez --out)
 projekt/wynik-*.csv
-# Cache prawdziwej pogody z Open-Meteo. Dni demo do pracy bez internetu są w repo, dodane
+# Cache prawdziwej pogody z Open-Meteo i cen RCE z PSE. Dni demo do pracy bez internetu są w repo, dodane
 # jednorazowo przez `git add -f` – Git śledzi je dalej mimo tej reguły.
 projekt/data/weather-cache/
+projekt/data/price-cache/
 # Node pobierany przez frontend-maven-plugin przy budowaniu vpp-frontend
 projekt/vpp-frontend/node/
 

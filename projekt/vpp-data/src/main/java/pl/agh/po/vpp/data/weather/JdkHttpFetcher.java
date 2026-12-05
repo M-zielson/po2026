@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import javax.net.ssl.SSLContext;
 
 /** {@link HttpFetcher} na {@link HttpClient} z JDK – bez dodatkowych bibliotek. */
 public class JdkHttpFetcher implements HttpFetcher {
@@ -21,11 +22,19 @@ public class JdkHttpFetcher implements HttpFetcher {
     }
 
     public JdkHttpFetcher(Duration timeout) {
+        this(timeout, null);
+    }
+
+    /** @param ssl własny kontekst TLS (np. z dodatkowym certyfikatem głównym); null = domyślny JDK */
+    public JdkHttpFetcher(Duration timeout, SSLContext ssl) {
         this.timeout = timeout;
-        this.client = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .connectTimeout(timeout)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+                .followRedirects(HttpClient.Redirect.NORMAL);
+        if (ssl != null) {
+            builder.sslContext(ssl);
+        }
+        this.client = builder.build();
     }
 
     @Override

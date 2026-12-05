@@ -148,6 +148,15 @@ td {
   font-size: 0.85rem;
 }
 
+/* Ceny zapasowe: wynik jest poprawny, ale operator powinien wiedzieć, że ceny nie są rynkowe. */
+.notice {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 0.85rem;
+}
+
 .results.loading {
   opacity: 0.6;
   transition: opacity 0.2s;

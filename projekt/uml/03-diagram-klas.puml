@@ -392,7 +392,12 @@ package "vpp-data (pl.agh.po.vpp.data)" {
         class JdkHttpFetcher {
             - client : HttpClient
             - timeout : Duration
+            + JdkHttpFetcher(timeout : Duration, ssl : SSLContext)
             + get(uri : URI) : HttpResult
+        }
+        class TrustedRoots <<final>> {
+            + {static} withJdkRootsAnd(resources : String...) : SSLContext
+            ~ {static} jdkRoots() : X509TrustManager
         }
     }
 
@@ -406,6 +411,22 @@ package "vpp-data (pl.agh.po.vpp.data)" {
             + SyntheticPriceProvider(seed : long)
             + pricesFor(t : Timeline) : List<Double>
         }
+        class PseRcePriceProvider {
+            + {static} FIRST_DAY : LocalDate
+            - fetcher : HttpFetcher
+            - clock : Clock
+            + PseRcePriceProvider(fetcher : HttpFetcher, clock : Clock)
+            + {static} httpFetcher() : HttpFetcher
+            + pricesFor(t : Timeline) : List<Double>
+            ~ {static} requestUri(day : LocalDate) : URI
+        }
+        class CachingPriceProvider {
+            - delegate : PriceProvider
+            - cacheDir : Path
+            + CachingPriceProvider(delegate : PriceProvider, cacheDir : Path)
+            + pricesFor(t : Timeline) : List<Double>
+        }
+        class PricesUnavailableException <<unchecked>>
     }
 
     package "export" {
@@ -507,6 +528,14 @@ HttpFetcher <|.. JdkHttpFetcher
 HttpFetcher ..> HttpResult
 PriceProvider <|.. SyntheticPriceProvider
 PriceProvider <|.. CsvPriceProvider
+PriceProvider <|.. PseRcePriceProvider
+PriceProvider <|.. CachingPriceProvider
+CachingPriceProvider o--> "1" PriceProvider : delegate
+CachingPriceProvider ..> CsvPriceProvider : odczyt <data>.csv
+PseRcePriceProvider --> HttpFetcher
+PseRcePriceProvider ..> TrustedRoots : certyfikat Certum
+PseRcePriceProvider ..> PricesUnavailableException : <<throws>>
+JdkHttpFetcher ..> TrustedRoots : SSLContext
 SimulationService ..> CsvPriceProvider : --prices-csv
 CsvExporter ..> SimulationResult
 CsvExporter ..> SimulationEvent : kolumna events
@@ -522,7 +551,7 @@ StrategyComparison --> StrategyType : cheaper
 package "vpp-app (pl.agh.po.vpp.app)" {
     class Main <<final>> {
         ~ {static} run(args : String[], out : PrintStream, err : PrintStream) : int
-        ~ {static} run(args, out, err, sim : DaySimulator) : int
+        ~ {static} run(args, out, err, sim : DaySimulator, pseFetcher : HttpFetcher) : int
         + {static} main(args : String[])
     }
     class CliOptions <<record>> {
@@ -537,6 +566,8 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         pricesCsv : Path
         strategy : StrategyType
         compare : boolean
+        prices : PriceSource
+        priceCacheDir : Path
         --
         + {static} parse(args : String[], today : LocalDate) : CliOptions
     }
@@ -544,10 +575,35 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         - estate : EstateConfig
         - simulator : DaySimulator
         - realWeather : WeatherProvider
-        + {static} withOpenMeteo(e : EstateConfig, s : DaySimulator, cacheDir : Path) : SimulationService
+        - realPrices : PriceProvider
+        - filePrices : PriceProvider
+        + {static} withRealData(e : EstateConfig, s : DaySimulator, weatherCacheDir : Path,\n  priceCacheDir : Path, pricesCsv : Path) : SimulationService
         + simulate(r : SimulationRequest, listeners : List<SimulationListener>) : SimulationResponse
         + compare(r : SimulationRequest) : ComparisonResponse
-        - run(t : Timeline, s : OperatorSettings, w : WeatherProvider,\n  p : PriceProvider, listeners : List<SimulationListener>) : SimulationResponse
+        - pricesFor(r : SimulationRequest, t : Timeline) : DayPrices
+        - run(t : Timeline, s : OperatorSettings, w : WeatherProvider,\n  p : DayPrices, listeners : List<SimulationListener>) : SimulationResponse
+    }
+    class "SimulationService.DayPrices" as DayPrices <<record>> {
+        prices : List<Double>
+        info : PriceInfo
+    }
+    enum PriceSource {
+        PSE
+        SYNTHETIC
+        --
+        + optionValue() : String
+        + {static} fromOption(value : String) : PriceSource
+    }
+    class PriceInfo <<record>> {
+        origin : PriceOrigin
+        note : String
+        --
+        + describe() : String
+    }
+    enum "PriceInfo.PriceOrigin" as PriceOrigin {
+        PSE_RCE
+        SYNTHETIC
+        CSV
     }
     class ComparisonResponse <<record>> {
         ruleBased : SimulationResponse
@@ -562,6 +618,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         batteryMode : BatteryMode
         outages : List<AssetOutage>
         exportLimitKw : Double
+        prices : PriceSource
         --
         + operatorSettings() : OperatorSettings
     }
@@ -569,6 +626,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         result : SimulationResult
         metrics : DayMetrics
         events : List<SimulationEvent>
+        priceSource : PriceInfo
     }
     class WebServer <<final>> {
         - service : SimulationService
@@ -623,7 +681,18 @@ SimulationService --> WeatherProvider : realWeather
 SimulationService ..> CachingWeatherProvider : <<create>>
 SimulationService ..> OpenMeteoWeatherProvider : <<create>>
 SimulationService ..> SyntheticWeatherProvider : <<create>>
-SimulationService ..> SyntheticPriceProvider : <<create>>
+SimulationService ..> SyntheticPriceProvider : <<create>> (zamówione albo zapas)
+SimulationService --> PriceProvider : realPrices
+SimulationService ..> CachingPriceProvider : <<create>>
+SimulationService ..> PseRcePriceProvider : <<create>>
+SimulationService ..> PricesUnavailableException : łapie → zapas syntetyczny
+SimulationService ..> DayPrices : <<create>>
+DayPrices --> PriceInfo
+CliOptions --> PriceSource
+SimulationRequest --> PriceSource
+SimulationResponse --> PriceInfo
+PriceInfo --> PriceOrigin
+Main ..> HttpFetcher : klient PSE
 SimulationService ..> MetricsCalculator
 SimulationService ..> SimulationResponse : <<create>>
 SimulationRequest --> WeatherSource
@@ -675,6 +744,20 @@ note bottom of CachingWeatherProvider
   Wzorzec Decorator: jest WeatherProvider i opakowuje WeatherProvider.
   Dzień w pliku = bez wołania opakowanego providera (bez internetu).
   Zapisuje tylko doby, które się skończyły.
+end note
+
+note bottom of PseRcePriceProvider
+  Prawdziwe ceny: RCE z API PSE (kwadransowe od 2024-06-14,
+  doba D publikowana ok. 14:00 dnia D−1), PLN/MWh → PLN/kWh.
+  Serwer PSE ma certyfikat od Certum Trusted Root CA,
+  którego nie ma w cacerts JDK – TrustedRoots dokłada go
+  tylko w kliencie HTTP dla PSE.
+end note
+
+note bottom of CachingPriceProvider
+  Wzorzec Decorator, jak CachingWeatherProvider:
+  data/price-cache/<data>.csv w formacie CsvPriceProvider.
+  Zapisuje tylko pełną dobę.
 end note
 
 note bottom of OpenMeteoWeatherProvider

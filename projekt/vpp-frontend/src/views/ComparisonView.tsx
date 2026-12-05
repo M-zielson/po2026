@@ -5,7 +5,8 @@ import { comparisonRows, STRATEGY_LABEL, toComparisonSeries, verdict } from '../
 import type { ComparisonSession } from '../comparisonSession'
 import { EVENT_KIND, eventRows } from '../eventLog'
 import { formatKwh, formatPln } from '../format'
-import type { EstateConfig, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
+import { priceCaption, priceFallbackNotice } from '../prices'
+import type { EstateConfig, PriceSource, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
 import { usePrefersDark } from '../usePrefersDark'
 
 /** Dziennik jednej strategii w wersji do czytania (bez wyboru kwadransa – porównanie nie zmienia sesji panelu). */
@@ -36,10 +37,12 @@ function CompactEventLog({ title, response, labels }: { title: string; response:
 export function ComparisonView({ estate, comparison, initial }: {
   estate: EstateConfig
   comparison: ComparisonSession
-  /** Dzień i pogoda z formularza panelu – punkt wyjścia porównania. */
+  /** Dzień, pogoda i ceny z formularza panelu – punkt wyjścia porównania. */
   initial: SimulationRequest
 }) {
-  const [request, setRequest] = useState<SimulationRequest>({ date: initial.date, weather: initial.weather })
+  const [request, setRequest] = useState<SimulationRequest>({
+    date: initial.date, weather: initial.weather, prices: initial.prices,
+  })
   const { response, loading, error, run } = comparison
   const colors = usePrefersDark() ? DARK : LIGHT
   const series = useMemo(() => response && toComparisonSeries(response), [response])
@@ -49,6 +52,7 @@ export function ComparisonView({ estate, comparison, initial }: {
   }, [series, colors])
   const rows = useMemo(() => response && comparisonRows(response), [response])
   const c = response?.comparison
+  const fallback = response && priceFallbackNotice(response.ruleBased.priceSource)
   const strategies: StrategyType[] = ['RULE_BASED', 'PRICE_BASED']
 
   return (
@@ -68,6 +72,13 @@ export function ComparisonView({ estate, comparison, initial }: {
             <option value="synthetic">syntetyczna</option>
           </select>
         </label>
+        <label>
+          Ceny{' '}
+          <select value={request.prices ?? 'pse'} onChange={e => setRequest({ ...request, prices: e.target.value as PriceSource })}>
+            <option value="pse">rynkowe RCE (PSE)</option>
+            <option value="synthetic">syntetyczne</option>
+          </select>
+        </label>
         <button type="submit" disabled={loading || !request.date}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
       </form>
 
@@ -80,7 +91,11 @@ export function ComparisonView({ estate, comparison, initial }: {
 
       {response && c && rows && series && charts && (
         <div className={loading ? 'results loading' : 'results'}>
-          <p className="muted">{estate.name}, doba {response.ruleBased.result.timeline.date} – ta sama pogoda i ceny dla obu strategii</p>
+          <p className="muted">
+            {estate.name}, doba {response.ruleBased.result.timeline.date} – ta sama pogoda i ceny dla obu strategii.{' '}
+            {priceCaption(response.ruleBased.priceSource)}
+          </p>
+          {fallback && <p className="notice" role="status">{fallback}</p>}
           <table className="comparison-table">
             <thead>
               <tr><th /><th>regułowa</th><th>cenowa</th><th>różnica <span className="muted">(cenowa − regułowa)</span></th></tr>

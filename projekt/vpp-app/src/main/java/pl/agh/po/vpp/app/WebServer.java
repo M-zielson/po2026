@@ -29,6 +29,8 @@ import java.util.List;
  *   <li>{@code POST /api/simulate/csv} – ta sama doba jako plik CSV do pobrania ({@link CsvExporter}: wyniki
  *       kwadransów i kolumna {@code events} z dziennikiem). Doba jest liczona od nowa; przy tym samym
  *       zapytaniu wynik jest taki sam (stały seed, pogoda z cache), więc serwer niczego nie przechowuje.</li>
+ *   <li>{@code POST /api/compare} – ta sama doba policzona strategią regułową i cenową
+ *       ({@link ComparisonResponse}); pole {@code strategy} zapytania jest pomijane.</li>
  * </ul>
  * Błędy wracają jako JSON {@code {"error": "..."}} z kodem: 400 złe zapytanie albo ustawienia,
  * których silnik nie obsługuje; 503 brak pogody; 500 błąd silnika lub konfiguracji.
@@ -86,8 +88,12 @@ public final class WebServer {
             log.warn("Brak zbudowanego frontendu w jarze ({}) – działa tylko API", FRONTEND_DIRECTORY);
         }
         config.routes.get("/api/estate", ctx -> json(ctx, 200, service.estate()));
-        config.routes.post("/api/simulate", ctx -> simulate(ctx, response -> json(ctx, 200, response)));
-        config.routes.post("/api/simulate/csv", ctx -> simulate(ctx, response -> csv(ctx, response)));
+        config.routes.post("/api/simulate", ctx -> handle(ctx,
+                request -> json(ctx, 200, service.simulate(request, List.of()))));
+        config.routes.post("/api/simulate/csv", ctx -> handle(ctx,
+                request -> csv(ctx, service.simulate(request, List.of()))));
+        config.routes.post("/api/compare", ctx -> handle(ctx,
+                request -> json(ctx, 200, service.compare(request))));
         config.routes.error(404, "*", ctx -> {
             if (ctx.path().startsWith("/api")) {
                 error(ctx, 404, "Nie ma takiego adresu API: " + ctx.method() + " " + ctx.path());
@@ -99,14 +105,14 @@ public final class WebServer {
         });
     }
 
-    /** Co zrobić z policzoną dobą: odesłać JSON albo plik CSV. */
+    /** Co trasa robi z odczytanym zapytaniem: liczy dobę (albo porównanie) i odsyła JSON lub plik CSV. */
     @FunctionalInterface
-    private interface ResponseWriter {
-        void write(SimulationResponse response) throws IOException;
+    private interface RequestHandler {
+        void handle(SimulationRequest request) throws IOException;
     }
 
-    /** Wspólne dla obu tras: odczyt zapytania, policzenie doby i zamiana wyjątków na kody HTTP. */
-    private void simulate(Context ctx, ResponseWriter writer) throws IOException {
+    /** Wspólne dla tras symulacji: odczyt zapytania i zamiana wyjątków na kody HTTP. */
+    private void handle(Context ctx, RequestHandler handler) throws IOException {
         SimulationRequest request;
         try {
             request = mapper.readValue(ctx.body(), SimulationRequest.class);
@@ -116,7 +122,7 @@ public final class WebServer {
         }
 
         try {
-            writer.write(service.simulate(request, List.of()));
+            handler.handle(request);
         } catch (WeatherUnavailableException e) {
             error(ctx, 503, e.getMessage());
         } catch (InvalidEstateException e) {

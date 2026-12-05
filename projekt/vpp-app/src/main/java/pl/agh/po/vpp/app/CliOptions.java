@@ -16,9 +16,13 @@ import java.time.format.DateTimeParseException;
  * @param cacheDir   katalog cache prawdziwej pogody
  * @param serve      true = uruchom serwer HTTP zamiast liczyć jedną dobę
  * @param port       port serwera HTTP
+ * @param pricesCsv  plik z cenami; null = ceny syntetyczne z seeda
+ * @param strategy   strategia magazynu w trybie konsolowym
+ * @param compare    true = policz dobę obiema strategiami i wypisz porównanie (bez pliku CSV)
  */
 public record CliOptions(LocalDate date, long seed, Path estateFile, Path outputFile,
-                         WeatherSource weather, Path cacheDir, boolean serve, int port, Path pricesCsv, StrategyType strategy) {
+                         WeatherSource weather, Path cacheDir, boolean serve, int port, Path pricesCsv, StrategyType strategy,
+                         boolean compare) {
 
     public static final Path DEFAULT_ESTATE_FILE = Path.of("data", "estate.json");
     public static final long DEFAULT_SEED = 42L;
@@ -33,6 +37,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
               --cache-dir KATALOG cache prawdziwej pogody (domyślnie data/weather-cache)
               --prices-csv PLIK   ceny z pliku time,pricePlnPerKwh (domyślnie syntetyczne)
               --strategy TYP      RULE_BASED (domyślnie) lub PRICE_BASED w trybie konsolowym
+              --compare           policz dobę obiema strategiami i wypisz porównanie (bez pliku CSV)
               --seed LICZBA       ziarno danych syntetycznych: pogody (synthetic) i cen (domyślnie 42)
               --estate PLIK       plik osiedla (domyślnie data/estate.json)
               --out PLIK          plik wynikowy CSV (domyślnie wynik-<data>.csv)
@@ -47,10 +52,14 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("Port musi być w zakresie 1–65535: " + port);
         }
+        if (serve && compare) {
+            throw new IllegalArgumentException("--compare działa tylko w trybie konsolowym, nie z --serve");
+        }
     }
 
     /**
-     * Wczytuje opcje z argumentów w postaci {@code --nazwa wartość} (oraz flagi {@code --serve} bez wartości).
+     * Wczytuje opcje z argumentów w postaci {@code --nazwa wartość} (oraz flagi {@code --serve} i
+     * {@code --compare} bez wartości).
      *
      * @param today data przyjmowana, gdy brak {@code --date} (parametr, żeby testy nie zależały od zegara)
      * @throws IllegalArgumentException przy nieznanej opcji, brakującej albo błędnej wartości
@@ -65,12 +74,14 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         Path pricesCsv = null;
         StrategyType strategy = StrategyType.RULE_BASED;
         boolean serve = false;
+        boolean compare = false;
         int port = DEFAULT_PORT;
 
         for (int i = 0; i < args.length; i += 2) {
             String option = args[i];
-            if (option.equals("--serve")) {
-                serve = true;
+            if (option.equals("--serve") || option.equals("--compare")) {
+                serve |= option.equals("--serve");
+                compare |= option.equals("--compare");
                 i--; // flaga bez wartości: następna opcja zaczyna się od razu
                 continue;
             }
@@ -95,7 +106,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         if (outputFile == null) {
             outputFile = Path.of("wynik-" + date + ".csv");
         }
-        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port, pricesCsv, strategy);
+        return new CliOptions(date, seed, estateFile, outputFile, weather, cacheDir, serve, port, pricesCsv, strategy, compare);
     }
 
     private static LocalDate parseDate(String value) {

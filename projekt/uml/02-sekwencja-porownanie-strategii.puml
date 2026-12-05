@@ -1,0 +1,49 @@
+@startuml
+title Sekwencja - porównanie strategii na tej samej dobie (UC8, M3)
+autonumber
+
+actor Operator
+participant "ComparisonView\n(#/porownanie)" as View
+participant "WebServer\n(vpp-app)" as Server
+participant "SimulationService\n(vpp-app)" as Service
+participant "WeatherProvider\n(cache + Open-Meteo\nalbo syntetyczna)" as Weather
+participant "PriceProvider\n(syntetyczne albo CSV)" as Prices
+participant "DaySimulator\n(silnik)" as Engine
+participant "MetricsCalculator\n+ EventLogListener\n(vpp-data)" as Data
+participant "StrategyComparison\n(vpp-data)" as Comparison
+
+Operator -> View : dzień, pogoda, „Porównaj strategie”
+View -> Server : POST /api/compare\n{"date": "2025-06-21", "weather": "openmeteo"}
+Server -> Service : compare(request)\n(pole strategy jest pomijane)
+Service -> Weather : weatherFor(timeline, location)
+alt brak pogody
+    Weather --> Service : WeatherUnavailableException
+    Service --> Server : WeatherUnavailableException
+    Server --> View : 503 {"error": "..."}
+end
+Weather --> Service : List<Weather>
+Service -> Prices : pricesFor(timeline)
+Prices --> Service : List<Double>
+note right of Service
+  Pogoda i ceny pobrane RAZ i podane obu strategiom
+  (stałe providery-lambdy). Prognoza Open-Meteo dla
+  bieżących dni mogłaby się zmienić między pobraniami –
+  wtedy różnica nie wynikałaby tylko ze strategii.
+end note
+
+loop RULE_BASED, potem PRICE_BASED
+    Service -> Engine : simulate(estate, timeline,\nsettings.withStrategy(s), ta sama pogoda, te same ceny,\n[nowy EventLogListener])
+    Engine --> Service : SimulationResult
+    Service -> Data : calculate(result), events()
+    Data --> Service : DayMetrics, dziennik
+end
+
+Service -> Comparison : between(regułowa, metryki, cenowa, metryki)
+Comparison -> Comparison : sprawdza, że to ta sama doba\n(te same warunki w każdym kroku)
+Comparison -> Comparison : różnice cenowa − regułowa;\nkoszt z korektą = koszt − magazyn na koniec × średnia cena
+Comparison --> Service : StrategyComparison (z tańszą strategią albo remisem)
+Service --> Server : ComparisonResponse(ruleBased, priceBased, comparison)
+Server --> View : 200 JSON
+View -> View : tabela KPI (lepsza wartość wyróżniona),\nkoszt narastająco, magazyn na tle ceny, dwa dzienniki
+View --> Operator : „Po korekcie o magazyn taniej wychodzi strategia cenowa – o 41,62 zł.”
+@enduml

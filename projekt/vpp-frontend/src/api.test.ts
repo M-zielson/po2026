@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, downloadCsv, getEstate, simulate, type Fetch } from './api'
+import { ApiError, compare, downloadCsv, getEstate, simulate, type Fetch } from './api'
 
 /** Udawany fetch: zapamiętuje zapytanie i zwraca podaną odpowiedź. */
 function fakeFetch(status: number, body: unknown) {
@@ -85,5 +85,22 @@ describe('klient API', () => {
     const { fetchFn } = fakeFetch(400, { error: 'Pole date jest wymagane' })
 
     await expect(downloadCsv({ date: '' }, fetchFn)).rejects.toThrow('Pole date jest wymagane')
+  })
+
+  it('POST /api/compare wysyła zapytanie i zwraca obie doby', async () => {
+    const { fetchFn, calls } = fakeFetch(200, { ruleBased: {}, priceBased: {}, comparison: { cheaper: 'PRICE_BASED' } })
+
+    const response = await compare({ date: '2025-06-21', weather: 'openmeteo' }, fetchFn)
+
+    expect(calls[0].url).toBe('/api/compare')
+    expect(calls[0].init?.method).toBe('POST')
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ date: '2025-06-21', weather: 'openmeteo' })
+    expect(response.comparison.cheaper).toBe('PRICE_BASED')
+  })
+
+  it('błąd porównania to ApiError z komunikatem serwera', async () => {
+    const { fetchFn } = fakeFetch(503, { error: 'Brak pogody dla 2027-05-01' })
+
+    await expect(compare({ date: '2027-05-01' }, fetchFn)).rejects.toThrow('Brak pogody dla 2027-05-01')
   })
 })

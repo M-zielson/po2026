@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { batteryWasActive, type ChartSeries } from '../chartData'
 import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
@@ -6,19 +6,7 @@ import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
 import type { SimulationSession } from '../simulationSession'
 import type { EstateConfig, StrategyType, WeatherSource } from '../types'
-
-/** Jasny / ciemny motyw strony – wykresy dobierają do niego kolory. */
-function usePrefersDark(): boolean {
-  const query = '(prefers-color-scheme: dark)'
-  const [dark, setDark] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const onChange = () => setDark(media.matches)
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [])
-  return dark
-}
+import { usePrefersDark } from '../usePrefersDark'
 
 /** Panel operatora: wybór dnia, pogody i strategii, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
 export function PanelView({ estate, session, series }: {

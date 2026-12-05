@@ -1,4 +1,4 @@
-import type { EstateConfig, SimulationRequest, SimulationResponse } from './types'
+import type { ComparisonResponse, EstateConfig, SimulationRequest, SimulationResponse } from './types'
 
 /** Błąd z API: kod HTTP i czytelny komunikat z pola "error" odpowiedzi. */
 export class ApiError extends Error {
@@ -22,6 +22,15 @@ export function getEstate(fetchFn: Fetch = fetch): Promise<EstateConfig> {
 /** POST /api/simulate – jedna doba: wyniki wszystkich kroków i metryki. */
 export function simulate(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<SimulationResponse> {
   return request<SimulationResponse>(fetchFn, '/api/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+/** POST /api/compare – ta sama doba policzona strategią regułową i cenową; pole strategy jest pomijane. */
+export function compare(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<ComparisonResponse> {
+  return request<ComparisonResponse>(fetchFn, '/api/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

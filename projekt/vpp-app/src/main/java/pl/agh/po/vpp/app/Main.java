@@ -21,6 +21,7 @@ import java.util.concurrent.CountDownLatch;
  * Punkt wejścia aplikacji.
  * <ul>
  *   <li>tryb konsolowy (domyślny): liczy jedną dobę osiedla i zapisuje wyniki do CSV,</li>
+ *   <li>{@code --compare}: liczy dobę obiema strategiami i wypisuje porównanie,</li>
  *   <li>{@code --serve}: serwer HTTP z API dla panelu operatora ({@link WebServer}).</li>
  * </ul>
  * Opcje w {@link CliOptions#USAGE}.
@@ -87,7 +88,7 @@ public final class Main {
         return options.serve() ? serve(service, options, out, err) : simulateDay(service, options, out, err);
     }
 
-    /** Tryb konsolowy: jedna doba, pasek postępu, metryki, dziennik zdarzeń i plik CSV. */
+    /** Tryb konsolowy: jedna doba, pasek postępu, metryki, dziennik zdarzeń i plik CSV – albo porównanie strategii. */
     private static int simulateDay(SimulationService service, CliOptions options, PrintStream out, PrintStream err) {
         EstateConfig estate = service.estate();
         try {
@@ -95,8 +96,15 @@ public final class Main {
 
             out.printf("%s (%d elementów), %s, seed %d%n",
                     estate.name(), estate.assets().size(), options.date(), options.seed());
-            out.println("Strategia magazynu: " + options.strategy());
             out.println("Pogoda: " + describe(options));
+            if (options.compare()) {
+                out.println("Porównanie strategii RULE_BASED i PRICE_BASED na tej samej pogodzie i cenach");
+                ComparisonResponse comparison = service.compare(new SimulationRequest(options.date(), options.weather(),
+                        options.seed(), null, null, List.of(), null));
+                out.println(ConsoleMetricsFormatter.formatComparison(comparison));
+                return EXIT_OK;
+            }
+            out.println("Strategia magazynu: " + options.strategy());
 
             List<SimulationListener> listeners = List.of(new ConsoleProgressListener(out, timeline.size()));
             SimulationResponse response = service.simulate(

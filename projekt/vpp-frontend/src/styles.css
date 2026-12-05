@@ -73,6 +73,8 @@ main {
 
 .error {
   color: var(--error);
+  /* kilka problemów z zapytaniem przychodzi w osobnych liniach */
+  white-space: pre-line;
 }
 
 .controls {

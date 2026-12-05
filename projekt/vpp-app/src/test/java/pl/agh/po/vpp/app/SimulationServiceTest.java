@@ -90,6 +90,27 @@ class SimulationServiceTest {
         assertThatThrownBy(() -> noWeather.compare(SUMMER_DAY)).isInstanceOf(WeatherUnavailableException.class);
     }
 
+    // ---------- walidacja ustawień ----------
+
+    @Test
+    void bledneUstawieniaPrzerywajaZanimPobierzemyPogodeICeny() {
+        PriceProvider forbidden = timeline -> {
+            throw new AssertionError("przy błędnych ustawieniach nie pytamy o ceny");
+        };
+        var service = new SimulationService(ESTATE, (estate, timeline, settings, weather, prices, listeners) -> {
+            throw new AssertionError("silnik nie powinien liczyć doby z błędnymi ustawieniami");
+        }, countingWeather, forbidden);
+        var invalid = new SimulationRequest(SUMMER_DAY.date(), WeatherSource.OPENMETEO, 42L, null, null,
+                List.of(pl.agh.po.vpp.domain.AssetOutage.allDay("wiatrak-9")), -1.0, null);
+
+        assertThatThrownBy(() -> service.simulate(invalid, List.of()))
+                .isInstanceOfSatisfying(InvalidRequestException.class,
+                        e -> assertThat(e.problems()).extracting(RequestProblem::field)
+                                .containsExactly("outages[0].assetId", "exportLimitKw"));
+        assertThatThrownBy(() -> service.compare(invalid)).isInstanceOf(InvalidRequestException.class);
+        assertThat(weatherCalls).hasValue(0);
+    }
+
     // ---------- źródło cen ----------
 
     /** Serwis z cenami RCE z cache w repo; PSE „bez internetu”. */

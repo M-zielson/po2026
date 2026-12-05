@@ -55,6 +55,7 @@ public class SimulationService {
     private final PriceProvider realPrices;
     private final PriceProvider filePrices;
     private final String filePricesName;
+    private final SettingsValidator validator;
     private final MetricsCalculator metrics = new MetricsCalculator();
 
     /**
@@ -80,6 +81,7 @@ public class SimulationService {
             throw new IllegalArgumentException("Wymagane osiedle, silnik oraz źródła prawdziwej pogody i cen");
         }
         this.estate = estate;
+        this.validator = new SettingsValidator(estate);
         this.simulator = simulator;
         this.realWeather = realWeather;
         this.realPrices = realPrices;
@@ -111,12 +113,15 @@ public class SimulationService {
     }
 
     /**
+     * @throws InvalidRequestException                          błędne ustawienia operatora ({@link SettingsValidator}) –
+     *                                                          sprawdzane, zanim pobierzemy pogodę i ceny
      * @throws pl.agh.po.vpp.domain.WeatherUnavailableException brak pogody dla tego dnia
      * @throws IllegalArgumentException                         ustawienia, których silnik nie obsługuje,
      *                                                          albo plik cen, który nie pokrywa doby
      * @throws IllegalStateException                            błąd wewnątrz silnika
      */
     public SimulationResponse simulate(SimulationRequest request, List<SimulationListener> listeners) {
+        validator.requireValid(request);
         Timeline timeline = timelineFor(request);
         WeatherProvider weather = weatherFor(request);
         DayPrices prices = pricesFor(request, timeline);
@@ -128,11 +133,13 @@ public class SimulationService {
      * Pogodę i ceny pobieramy <b>raz</b> i podajemy obu strategiom: prognoza z Open-Meteo dla bieżących dni
      * mogłaby się zmienić między dwoma pobraniami, a wtedy różnica wyników nie wynikałaby tylko ze strategii.
      *
+     * @throws InvalidRequestException                          błędne ustawienia operatora
      * @throws pl.agh.po.vpp.domain.WeatherUnavailableException brak pogody dla tego dnia
      * @throws IllegalArgumentException                         ustawienia, których silnik nie obsługuje
      * @throws IllegalStateException                            błąd wewnątrz silnika
      */
     public ComparisonResponse compare(SimulationRequest request) {
+        validator.requireValid(request);
         Timeline timeline = timelineFor(request);
         List<Weather> weather = List.copyOf(weatherFor(request).weatherFor(timeline, estate.location()));
         DayPrices prices = pricesFor(request, timeline);

@@ -137,6 +137,9 @@ public final class Main {
             err.println("Użyj --weather synthetic albo dnia zapisanego w " + options.cacheDir()
                     + " (działa też bez internetu)");
             return EXIT_DATA_ERROR;
+        } catch (InvalidRequestException e) {
+            err.println("Błąd: " + e.getMessage());
+            return EXIT_USAGE_ERROR;
         } catch (IllegalStateException | IllegalArgumentException e) {
             // Silnik przerwał dobę (np. niezgodny bilans, niepoprawne dane providera, nieobsługiwane
             // ustawienia). To błąd programu, nie danych użytkownika, więc pełny ślad idzie do logu.

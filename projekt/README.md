@@ -390,7 +390,7 @@ java -jar vpp-app/target/vpp-app.jar --date 2025-06-21 --compare           # obi
 | `--prices ŹRÓDŁO` | `pse` – ceny RCE z PSE przez cache (bez notowań: syntetyczne); `synthetic` – ceny z seeda (patrz [Prawdziwe ceny](#prawdziwe-ceny-pse-rce)) | `pse` |
 | `--price-cache-dir KATALOG` | katalog cache cen RCE | `data/price-cache` |
 | `--prices-csv PLIK` | plik cen dla konsoli lub serwera HTTP; zastępuje `--prices` | – |
-| `--strategy TYP` | strategia w trybie konsolowym | `RULE_BASED` |
+| `--strategy TYP` | strategia w trybie konsolowym: `RULE_BASED` albo `PRICE_BASED` (wielkość liter bez znaczenia) | `RULE_BASED` |
 | `--compare` | policz dobę obiema strategiami i wypisz tabelę różnic zamiast zapisywać CSV (patrz [Porównanie strategii](#m32--porównanie-strategii)); nie łączy się z `--serve` | |
 | `--estate PLIK` | plik opisu osiedla | `data/estate.json` |
 | `--out PLIK` | plik wynikowy CSV | `wynik-<data>.csv` |
@@ -574,9 +574,9 @@ Liczy jedną dobę. Wymagana jest tylko data; pozostałe pola mają wartości do
 | `prices` | `pse` (ceny RCE przez cache, bez notowań – syntetyczne), `synthetic` | `pse` |
 | `seed` | liczba całkowita | `42` |
 | `strategy` | `RULE_BASED`, `PRICE_BASED` | `RULE_BASED` |
-| `batteryMode` | `AUTO`, `CHARGE_NOW`, `HOLD_FOR_EVENING` | `AUTO` |
-| `outages` | lista awarii `{assetId, from, to}` | brak |
-| `exportLimitKw` | limit eksportu [kW] | brak limitu |
+| `batteryMode` | `AUTO`, `CHARGE_NOW`, `HOLD_FOR_EVENING` (ręczne tryby tylko w osiedlu z magazynem) | `AUTO` |
+| `outages` | lista awarii `{assetId, from, to}`: id elementu z `/api/estate` (bez `grid`), godziny `GG:MM`, przedział `[from, to)`, `to = 00:00` = do końca doby; awarie jednego elementu nie mogą na siebie nachodzić | brak |
+| `exportLimitKw` | limit eksportu [kW], skończona liczba ≥ 0 (`0` = bez eksportu) | brak limitu |
 
 Odpowiedź: `{"result": SimulationResult, "metrics": DayMetrics, "events": [...], "priceSource": {...}}` – wszystkie kroki doby
 z mocą każdego elementu (`result.steps[].flows`) do wykresów i sceny, metryki do kart KPI
@@ -627,11 +627,47 @@ Każdy błąd wraca jako JSON `{"error": "czytelny komunikat"}`:
 
 | Kod | Kiedy |
 |---|---|
-| `400` | błędne żądanie, brak cen CSV dla doby lub nieobsługiwane ustawienia magazynu, awarii i eksportu |
+| `400` | złe zapytanie (JSON, wartości, ustawienia operatora – z listą `problems`), brak cen CSV dla doby albo ustawienia, których silnik jeszcze nie obsługuje |
 | `503` | brak pogody: bez internetu dla dnia spoza cache albo dzień dalej niż 15 dni naprzód |
 | `500` | błąd silnika (np. niezgodny bilans) albo konfiguracji – szczegóły w logu serwera |
 
 Brak cen RCE nie jest błędem: doba liczy się na cenach syntetycznych, a mówi o tym `priceSource`.
+
+#### Walidacja zapytania
+
+Złe zapytanie dostaje `400` z listą `problems` – każdy problem ma ścieżkę pola (`field`) i opis po polsku
+(`message`). Pole `error` zostaje, więc klient, który zna tylko je, dalej działa. Sprawdzanie ma dwa etapy:
+
+1. **Odczyt JSON** (Jackson, `JsonRequestErrors`) – zatrzymuje się na pierwszym błędzie: zepsuty JSON
+   (z wierszem i kolumną), pusta treść, nieznane pole (z listą dozwolonych), nieznana wartość enuma
+   (z listą dozwolonych), zły format daty `RRRR-MM-DD` lub godziny `GG:MM`, tekst zamiast liczby,
+   ułamek w `seed`, a także reguły rekordów kontraktu (np. brak daty, awaria kończąca się przed początkiem).
+2. **Ustawienia operatora razem z osiedlem** (`SettingsValidator`, przed pobraniem pogody i cen) – zbiera
+   **wszystkie** problemy naraz:
+
+| Pole | Zasada |
+|---|---|
+| `outages[i].assetId` | element istnieje w osiedlu (komunikat podaje dostępne id) |
+| `outages[i].assetId` | to nie przyłącze `grid` – bez sieci osiedle nie zbilansuje doby (praca wyspowa nie jest modelowana) |
+| `outages[i]` | nie nachodzi na wcześniejszą awarię tego samego elementu (stykające się, np. 10–12 i 12–14, są dozwolone) |
+| `exportLimitKw` | skończona liczba ≥ 0 |
+| `batteryMode` | tryb inny niż `AUTO` wymaga magazynu w osiedlu |
+
+```json
+{
+  "error": "Niepoprawne ustawienia operatora (2 problemy)",
+  "problems": [
+    { "field": "outages[0].assetId", "message": "Nie ma elementu „wiatrak-9” – dostępne: block-1, …, wind-1, battery" },
+    { "field": "exportLimitKw", "message": "Limit eksportu nie może być ujemny: -5.0 (0 = bez eksportu, brak pola = bez limitu)" }
+  ]
+}
+```
+
+Poprawność ustawień to co innego niż ich obsługa w silniku: poprawne ręczne tryby magazynu, awarie
+i limit eksportu silnik M2 nadal odrzuca (`400` „Silnik nie obsługuje jeszcze…”). Dzięki walidacji
+przed silnikiem operator widzi najpierw prawdziwy błąd (np. literówkę w id), a gdy silnik zacznie
+obsługiwać te ustawienia, złe dane nie przejdą po cichu. Panel pokazuje każdy problem w osobnej linii
+pod komunikatem błędu (`ApiError.problems` w `api.ts`).
 
 Testy integracyjne (`WebServerTest`) uruchamiają prawdziwy serwer na losowym porcie i wysyłają
 prawdziwe zapytania HTTP; prawdziwa pogoda pochodzi z dni zapisanych w repo, bez internetu.
@@ -813,7 +849,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez symulację, do pliku CSV i podsumowania |
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
 | [`02-sekwencja-ceny-pse.puml`](uml/02-sekwencja-ceny-pse.puml) | ceny doby: plik CSV, RCE z PSE przez cache (strony, jednostki, czas końca kwadransu) albo zapas syntetyczny z powodem |
-| [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem, kody błędów |
+| [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem; walidacja JSON i ustawień operatora, kody błędów |
 | [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
 | [`02-sekwencja-porownanie-strategii.puml`](uml/02-sekwencja-porownanie-strategii.puml) | porównanie strategii: pogoda i ceny pobrane raz, dwie doby, różnice i koszt z korektą o magazyn |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |

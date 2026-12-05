@@ -1,6 +1,8 @@
 package pl.agh.po.vpp.app;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -34,13 +36,24 @@ import java.util.List;
  * </ul>
  * Błędy wracają jako JSON {@code {"error": "..."}} z kodem: 400 złe zapytanie albo ustawienia,
  * których silnik nie obsługuje; 503 brak pogody; 500 błąd silnika lub konfiguracji.
+ * Przy złym zapytaniu (JSON albo ustawienia operatora – {@link SettingsValidator}) odpowiedź 400 ma też
+ * listę {@code problems} z polem i opisem każdego problemu.
  * Brak cen RCE nie jest błędem: doba liczy się na cenach syntetycznych, a mówi o tym {@link PriceInfo}.
  * Trasy i obsługa błędów są w konfiguracji ({@code config.routes}) – tak wymaga Javalin 7.
  */
 public final class WebServer {
 
-    /** Treść odpowiedzi z błędem. */
-    record ApiError(String error) {
+    /**
+     * Treść odpowiedzi z błędem.
+     *
+     * @param error    czytelny komunikat (panel pokazuje go wprost)
+     * @param problems problemy z zapytaniem, każdy z polem; tylko przy 400, w JSON pomijane, gdy puste
+     */
+    record ApiError(String error, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<RequestProblem> problems) {
+
+        ApiError(String error) {
+            this(error, List.of());
+        }
     }
 
     private static final Logger log = LoggerFactory.getLogger(WebServer.class);
@@ -54,6 +67,8 @@ public final class WebServer {
             .addModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .disable(SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS)
+            // „seed”: 1.5 to błąd, a nie po cichu seed 1
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
             .build();
     private Javalin app;
 
@@ -116,21 +131,28 @@ public final class WebServer {
     private void handle(Context ctx, RequestHandler handler) throws IOException {
         SimulationRequest request;
         try {
-            request = mapper.readValue(ctx.body(), SimulationRequest.class);
+            request = ctx.body().isBlank() ? null : mapper.readValue(ctx.body(), SimulationRequest.class);
         } catch (JsonProcessingException e) {
-            error(ctx, 400, "Niepoprawne zapytanie: " + describe(e));
+            badRequest(ctx, "Niepoprawne zapytanie", List.of(JsonRequestErrors.toProblem(e)));
+            return;
+        }
+        if (request == null) {
+            badRequest(ctx, "Niepoprawne zapytanie", List.of(new RequestProblem("",
+                    "Brak treści – oczekiwano obiektu JSON, np. {\"date\": \"2025-06-21\"}")));
             return;
         }
 
         try {
             handler.handle(request);
+        } catch (InvalidRequestException e) {
+            badRequest(ctx, e.summary(), e.problems());
         } catch (WeatherUnavailableException e) {
             error(ctx, 503, e.getMessage());
         } catch (InvalidEstateException e) {
             log.error("Błąd konfiguracji osiedla", e);
             error(ctx, 500, "Błąd konfiguracji osiedla: " + e.getMessage());
         } catch (IllegalArgumentException e) {
-            // np. strategia lub tryb magazynu, których silnik jeszcze nie obsługuje, ujemny limit eksportu
+            // np. ustawienia, których silnik jeszcze nie obsługuje, albo plik cen, który nie pokrywa doby
             error(ctx, 400, e.getMessage());
         } catch (IllegalStateException e) {
             log.error("Symulacja przerwana", e);
@@ -152,20 +174,20 @@ public final class WebServer {
     }
 
     private void error(Context ctx, int status, String message) {
-        try {
-            json(ctx, status, new ApiError(message));
-        } catch (JsonProcessingException e) {
-            ctx.status(status).result(message);
-        }
+        send(ctx, status, new ApiError(message));
     }
 
-    /** Komunikat błędu zapytania: z walidacji rekordu, jeśli to ona zgłosiła problem, inaczej z Jacksona. */
-    private static String describe(JsonProcessingException e) {
-        for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
-            if (cause instanceof IllegalArgumentException) {
-                return cause.getMessage();
-            }
+    /** 400 z listą problemów; przy jednym problemie jego opis trafia też do {@code error}. */
+    private void badRequest(Context ctx, String summary, List<RequestProblem> problems) {
+        String message = problems.size() == 1 ? summary + ": " + problems.getFirst().describe() : summary;
+        send(ctx, 400, new ApiError(message, problems));
+    }
+
+    private void send(Context ctx, int status, ApiError body) {
+        try {
+            json(ctx, status, body);
+        } catch (JsonProcessingException e) {
+            ctx.status(status).result(body.error());
         }
-        return e.getOriginalMessage();
     }
 }

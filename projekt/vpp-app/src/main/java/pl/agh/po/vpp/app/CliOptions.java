@@ -3,6 +3,7 @@ package pl.agh.po.vpp.app;
 import java.nio.file.Path;
 import pl.agh.po.vpp.domain.StrategyType;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.time.format.DateTimeParseException;
 
 /**
@@ -108,7 +109,7 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
                 case "--prices-csv" -> pricesCsv = Path.of(value);
                 case "--prices" -> prices = PriceSource.fromOption(value);
                 case "--price-cache-dir" -> priceCacheDir = Path.of(value);
-                case "--strategy" -> strategy = StrategyType.valueOf(value);
+                case "--strategy" -> strategy = parseStrategy(value);
                 case "--port" -> port = parsePort(value);
                 default -> throw new IllegalArgumentException("Nieznana opcja: " + option);
             }
@@ -127,6 +128,17 @@ public record CliOptions(LocalDate date, long seed, Path estateFile, Path output
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Błędna data: " + value + " (oczekiwano RRRR-MM-DD)", e);
         }
+    }
+
+    /** Nazwa strategii bez względu na wielkość liter, np. {@code price_based}. */
+    private static StrategyType parseStrategy(String value) {
+        for (StrategyType type : StrategyType.values()) {
+            if (type.name().equalsIgnoreCase(value)) {
+                return type;
+            }
+        }
+        throw new IllegalArgumentException("Nieznana strategia: " + value + " (dozwolone: "
+                + String.join(", ", Arrays.stream(StrategyType.values()).map(Enum::name).toList()) + ")");
     }
 
     private static int parsePort(String value) {

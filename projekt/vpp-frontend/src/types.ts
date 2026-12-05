@@ -126,6 +126,18 @@ export interface DayMetrics {
   peakExportKw: number
 }
 
+/** Jeden problem z zapytaniem (RequestProblem w vpp-app); field to ścieżka pola, np. "outages[0].assetId". */
+export interface ApiProblem {
+  field: string
+  message: string
+}
+
+/** Treść odpowiedzi z błędem; problems tylko przy 400 ze złym zapytaniem. */
+export interface ApiErrorBody {
+  error: string
+  problems?: ApiProblem[]
+}
+
 /** Treść POST /api/simulate – wymagana tylko data. */
 export interface SimulationRequest {
   date: string

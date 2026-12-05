@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, compare, downloadCsv, getEstate, simulate, type Fetch } from './api'
+import { ApiError, compare, downloadCsv, getEstate, problemLine, simulate, type Fetch } from './api'
 
 /** Udawany fetch: zapamiętuje zapytanie i zwraca podaną odpowiedź. */
 function fakeFetch(status: number, body: unknown) {
@@ -40,6 +40,42 @@ describe('klient API', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).status).toBe(503)
     expect((error as ApiError).message).toBe('Brak pogody dla 2027-05-01')
+  })
+
+  it('kilka problemów z zapytaniem trafia do komunikatu w osobnych liniach', async () => {
+    const problems = [
+      { field: 'outages[0].assetId', message: 'Nie ma elementu „wiatrak-9”' },
+      { field: 'exportLimitKw', message: 'Limit eksportu nie może być ujemny: -5.0' },
+    ]
+    const { fetchFn } = fakeFetch(400, { error: 'Niepoprawne ustawienia operatora (2 problemy)', problems })
+
+    const error = (await simulate({ date: '2025-06-21' }, fetchFn).catch((e: unknown) => e)) as ApiError
+
+    expect(error.problems).toEqual(problems)
+    expect(error.message).toBe([
+      'Niepoprawne ustawienia operatora (2 problemy)',
+      '• outages[0].assetId: Nie ma elementu „wiatrak-9”',
+      '• exportLimitKw: Limit eksportu nie może być ujemny: -5.0',
+    ].join('\n'))
+  })
+
+  it('jeden problem jest już w komunikacie z pola error – bez powtórzenia', async () => {
+    const problems = [{ field: 'seed', message: 'oczekiwano liczby całkowitej' }]
+    const { fetchFn } = fakeFetch(400, { error: 'Niepoprawne zapytanie: seed: oczekiwano liczby całkowitej', problems })
+
+    const error = (await compare({ date: '2025-06-21' }, fetchFn).catch((e: unknown) => e)) as ApiError
+
+    expect(error.message).toBe('Niepoprawne zapytanie: seed: oczekiwano liczby całkowitej')
+    expect(error.problems).toHaveLength(1)
+  })
+
+  it('problem bez pola to sama treść, a niepoprawne wpisy są pomijane', async () => {
+    expect(problemLine({ field: '', message: 'Brak treści' })).toBe('• Brak treści')
+    const { fetchFn } = fakeFetch(400, { error: 'Zły', problems: [{ field: 1 }, null, { field: 'date', message: 'x' }] })
+
+    const error = (await simulate({ date: 'x' }, fetchFn).catch((e: unknown) => e)) as ApiError
+
+    expect(error.problems).toEqual([{ field: 'date', message: 'x' }])
   })
 
   it('błąd bez JSON-a daje komunikat z kodem HTTP', async () => {

@@ -629,6 +629,31 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         events : List<SimulationEvent>
         priceSource : PriceInfo
     }
+    class SettingsValidator <<final>> {
+        - estate : EstateConfig
+        + validate(r : SimulationRequest) : List<RequestProblem>
+        + requireValid(r : SimulationRequest)
+    }
+    class RequestProblem <<record>> {
+        field : String
+        message : String
+        --
+        + describe() : String
+    }
+    class InvalidRequestException <<unchecked>> {
+        - summary : String
+        - problems : List<RequestProblem>
+        + problems() : List<RequestProblem>
+    }
+    class JsonRequestErrors <<final>> {
+        ~ {static} toProblem(e : JsonProcessingException) : RequestProblem
+        ~ {static} expected(type : Class) : String
+        ~ {static} path(refs : List<Reference>) : String
+    }
+    class "WebServer.ApiError" as ApiError <<record>> {
+        error : String
+        problems : List<RequestProblem>
+    }
     class WebServer <<final>> {
         - service : SimulationService
         + start(port : int) : WebServer
@@ -678,6 +703,15 @@ WebServer --> SimulationService
 WebServer ..> SimulationRequest : JSON
 WebServer ..> SimulationResponse : JSON
 SimulationService --> DaySimulator
+SimulationService *-- "1" SettingsValidator : przed pogodą i cenami
+SettingsValidator --> EstateConfig
+SettingsValidator ..> InvalidRequestException : <<throws>>
+SettingsValidator ..> RequestProblem : <<create>>
+InvalidRequestException *-- "1..*" RequestProblem
+WebServer ..> JsonRequestErrors : błędy odczytu JSON
+JsonRequestErrors ..> RequestProblem : <<create>>
+WebServer ..> ApiError : 4xx / 5xx
+ApiError *-- "0..*" RequestProblem
 SimulationService --> WeatherProvider : realWeather
 SimulationService ..> CachingWeatherProvider : <<create>>
 SimulationService ..> OpenMeteoWeatherProvider : <<create>>

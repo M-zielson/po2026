@@ -1,6 +1,7 @@
 package pl.agh.po.vpp.app;
 
 import org.junit.jupiter.api.Test;
+import pl.agh.po.vpp.domain.StrategyType;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -94,6 +95,14 @@ class CliOptionsTest {
         assertThat(options.priceCacheDir()).isEqualTo(Path.of("/tmp/ceny"));
         assertThatThrownBy(() -> parse("--prices", "tge"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pse, synthetic");
+    }
+
+    @Test
+    void strategiaBezWzgleduNaWielkoscLiterAZlaZListaDozwolonych() {
+        assertThat(parse("--strategy", "price_based").strategy()).isEqualTo(StrategyType.PRICE_BASED);
+        assertThatThrownBy(() -> parse("--strategy", "cenowa"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Nieznana strategia: cenowa (dozwolone: RULE_BASED, PRICE_BASED)");
     }
 
     @Test

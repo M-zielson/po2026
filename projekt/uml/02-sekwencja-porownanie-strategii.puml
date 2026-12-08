@@ -12,6 +12,7 @@ participant "DaySimulator\n(silnik)" as Engine
 participant "MetricsCalculator\n+ EventLogListener\n(vpp-data)" as Data
 participant "StrategyComparison\n(vpp-data)" as Comparison
 
+note over View : awarie i limit eksportu z panelu\n(02-sekwencja-ustawienia-operatora)
 Operator -> View : dzień, pogoda, „Porównaj strategie”
 View -> Server : POST /api/compare\n{"date": "2025-06-21", "weather": "openmeteo"}
 Server -> Service : compare(request)\n(pole strategy jest pomijane)

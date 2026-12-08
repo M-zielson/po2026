@@ -8,6 +8,7 @@ node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
         component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans i assetId)" as Session
         component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts)" as Panel
+        component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu)" as Controls
         component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz, TimeBar)" as Scene
         component "ComparisonView\n(#/porownanie: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
@@ -18,7 +19,8 @@ node "Przeglądarka" {
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
         Session --> Panel : formularz, wynik i serie
         Panel --> Session : selectStep() z dziennika doby
-        Session --> Compare : dzień i pogoda z formularza\n(własny wynik – useComparison)
+        Panel --> Controls : zapytanie sesji, setRequest()
+        Session --> Compare : dzień, pogoda, ceny, awarie i limit\nz formularza (własny wynik – useComparison)
         Session --> Scene : wynik, kwadrans i assetId
         Scene --> Session : selectStep() z paska czasu
         Scene --> Flows : zasoby, StepResult

@@ -695,12 +695,14 @@ vpp-frontend/
     ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
+    ├── operatorSettings.ts   ustawienia operatora: lista awarii, limit eksportu, opis ustawień
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
     ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki)
     ├── components/
     │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
-    │   └── KpiCards.tsx      karty KPI
+    │   ├── KpiCards.tsx      karty KPI
+    │   └── OperatorControls.tsx  sterowanie i zdarzenia: tryb magazynu, limit eksportu, awarie
     ├── scene/
     │   ├── EstateScene.tsx   płótno makiety, przyciski kamery, legenda kolorów
     │   ├── renderer.ts       scena Three.js: światło, kamera, wybór myszą, pętla klatek z poświatą (bloom)
@@ -799,7 +801,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze), zwalnianie zasobów graficznych, formatowanie liczb, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze), zwalnianie zasobów graficznych, formatowanie liczb, ustawienia operatora (awarie, limit eksportu, opis), nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
@@ -812,6 +814,18 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   i strategia regułowa lub cenowa. Po otwarciu panel od razu liczy dzień 2025-06-21 (pogoda i ceny zapisane
   w repo, więc działa bez internetu). Gdy cen RCE dla wybranego dnia nie ma, nad wynikami pojawia się komunikat,
   że doba jest policzona na cenach syntetycznych, z powodem.
+- **Sterowanie i zdarzenia** – rozwijana sekcja formularza (`OperatorControls`); zmiany działają po kliknięciu **Symuluj**:
+  - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj na wieczór (bez rozładowania do 17:00),
+  - *limit eksportu* w kW: puste pole = bez limitu, `0` = zakaz eksportu,
+  - *awarie*: wiatrak, magazyn albo panele budynku (zużycie budynku zostaje bez zmian), w pełnych
+    kwadransach od–do albo do końca doby; może być ich kilka.
+
+  Nad wynikami widać, z jakimi ustawieniami policzono dobę. Opis pochodzi z odpowiedzi serwera, więc jest
+  prawdziwy także po zmianie formularza. Nachodzące na siebie awarie jednego elementu odrzuca serwer
+  (patrz [Walidacja zapytania](#walidacja-zapytania)). Porównanie strategii przejmuje z panelu awarie i limit,
+  ale nie tryb magazynu, bo zastąpiłby decyzje obu strategii.
+  **Silnik nie obsługuje jeszcze tych ustawień**: wartości inne niż domyślne kończą się komunikatem
+  „Silnik nie obsługuje jeszcze…”, a poprzedni wynik zostaje na ekranie.
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
 
@@ -852,6 +866,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem; walidacja JSON i ustawień operatora, kody błędów |
 | [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
 | [`02-sekwencja-porownanie-strategii.puml`](uml/02-sekwencja-porownanie-strategii.puml) | porównanie strategii: pogoda i ceny pobrane raz, dwie doby, różnice i koszt z korektą o magazyn |
+| [`02-sekwencja-ustawienia-operatora.puml`](uml/02-sekwencja-ustawienia-operatora.puml) | sterowanie w panelu: tryb magazynu, awarie i limit eksportu od formularza do wyniku, błędy, przejęcie ustawień przez porównanie |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
 | [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn), słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |

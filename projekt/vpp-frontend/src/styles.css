@@ -85,6 +85,40 @@ main {
   margin: 16px 0;
 }
 
+/* ---------- sterowanie i zdarzenia ---------- */
+
+.operator-controls {
+  /* osobny wiersz pod głównymi polami formularza */
+  flex-basis: 100%;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.operator-controls summary {
+  cursor: pointer;
+}
+
+.operator-controls summary .muted {
+  margin-left: 8px;
+  font-size: 0.85rem;
+}
+
+.operator-controls .controls {
+  margin: 12px 0 4px;
+}
+
+.operator-controls input[type='number'] {
+  width: 7em;
+}
+
+.outage-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 table {
   border-collapse: collapse;
   background: var(--surface);

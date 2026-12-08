@@ -1,0 +1,66 @@
+@startuml
+title Sekwencja - ustawienia operatora w panelu: tryb magazynu, awarie, limit eksportu (UC4 i UC5, M3)
+autonumber
+
+actor Operator
+participant "OperatorControls\n(sekcja formularza)" as Controls
+participant "operatorSettings.ts\n(czyste funkcje)" as Logic
+participant "useSimulationSession\n(wspólne zapytanie)" as Session
+participant "PanelView\n(wyniki)" as Panel
+participant "WebServer +\nSimulationService\n(vpp-app)" as Server
+participant "SettingsValidator\n(vpp-app)" as Validator
+participant "Simulation\n(vpp-engine)" as Engine
+participant "ComparisonView\n(#/porownanie)" as Compare
+
+== Zmiana ustawień (bez zapytania do serwera) ==
+Operator -> Controls : tryb magazynu
+Controls -> Session : setRequest({batteryMode})
+Operator -> Controls : limit eksportu
+Controls -> Logic : parseExportLimit(tekst)
+Logic --> Controls : puste = null (bez limitu), 0 = zakaz eksportu
+Controls -> Session : setRequest({exportLimitKw})
+Operator -> Controls : Dodaj awarię / zmiana elementu i godzin / Usuń
+Controls -> Logic : addOutage / changeOutage / removeOutage
+note right of Logic
+  Do wyboru wiatrak, magazyn i panele budynków
+  (zużycie budynku zostaje), pełne kwadranse; koniec zawsze po początku,
+  „do końca doby” = 00:00 (jak w AssetOutage).
+end note
+Logic --> Controls : nowa lista awarii
+Controls -> Session : setRequest({outages})
+
+== Symuluj ==
+Operator -> Panel : Symuluj
+Panel -> Session : run(request)
+Session -> Server : POST /api/simulate\n{date, ..., batteryMode, outages, exportLimitKw}
+Server -> Validator : requireValid(request)
+alt błędne ustawienia (np. nachodzące awarie jednego elementu)
+    Validator --> Server : InvalidRequestException(problems)
+    Server --> Session : 400 {"error", "problems"}
+    Session --> Panel : błąd; poprzedni wynik zostaje
+else ustawienia poprawne
+    Validator --> Server : ok
+    Server -> Engine : run(timeline) z OperatorSettings
+    alt silnik nie obsługuje jeszcze tych ustawień
+        Engine --> Server : IllegalArgumentException
+        Server --> Session : 400 „Silnik nie obsługuje jeszcze ...”
+        Session --> Panel : błąd; poprzedni wynik zostaje
+    else
+        Engine --> Server : SimulationResult (z settings)
+        Server --> Session : 200 SimulationResponse
+        Session --> Panel : nowy wynik
+        Panel -> Logic : settingsCaption(result.settings, assets)
+        Logic --> Panel : „magazyn: ładuj teraz · awaria: Wiatrak 14:00–18:00”
+        note right of Panel : opis z odpowiedzi serwera –\nformularz mógł się już zmienić
+    end
+end
+
+== Porównanie strategii ==
+Operator -> Compare : zakładka „Porównanie strategii”
+Compare -> Logic : comparisonRequest(zapytanie panelu)
+note right of Logic
+  Awarie i limit przechodzą, tryb magazynu nie:
+  zastąpiłby decyzje obu strategii.
+end note
+Logic --> Compare : dzień, pogoda, ceny, awarie, limit
+@enduml

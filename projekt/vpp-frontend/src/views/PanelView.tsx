@@ -4,12 +4,14 @@ import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chart
 import { Chart } from '../components/Chart'
 import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
+import { OperatorControls } from '../components/OperatorControls'
+import { settingsCaption } from '../operatorSettings'
 import type { SimulationSession } from '../simulationSession'
 import { priceCaption, priceFallbackNotice } from '../prices'
 import type { EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
 import { usePrefersDark } from '../usePrefersDark'
 
-/** Panel operatora: wybór dnia, pogody, cen i strategii, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
+/** Panel operatora: wybór dnia, pogody, cen i strategii, sterowanie i awarie, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
 export function PanelView({ estate, session, series }: {
   estate: EstateConfig
   session: SimulationSession
@@ -30,6 +32,8 @@ export function PanelView({ estate, session, series }: {
 
   const shownDate = response?.result.timeline.date
   const fallback = response && priceFallbackNotice(response.priceSource)
+  // Z odpowiedzi, nie z formularza: formularz mógł się zmienić od ostatniego „Symuluj”.
+  const applied = response && settingsCaption(response.result.settings, estate.assets)
 
   return (
     <section className="panel">
@@ -67,6 +71,7 @@ export function PanelView({ estate, session, series }: {
         <button type="submit" disabled={loading || !date}>
           {loading ? 'Liczę…' : 'Symuluj'}
         </button>
+        <OperatorControls assets={estate.assets} request={request} onChange={setRequest} />
       </form>
 
       {error && <p className="error">{error}</p>}
@@ -76,6 +81,7 @@ export function PanelView({ estate, session, series }: {
           <p className="muted">
             {estate.name}, doba {shownDate} ({series.labels.length} kroków po 15 min)
           </p>
+          {applied && <p className="notice">Doba policzona z ustawieniami: {applied}</p>}
           {fallback && <p className="notice" role="status">{fallback}</p>}
           <KpiCards metrics={response.metrics} />
           <EventLog response={response} request={shownRequest} labels={series.labels}

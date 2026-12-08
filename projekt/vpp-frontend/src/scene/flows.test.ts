@@ -44,26 +44,26 @@ describe('rozpływ mocy na kablach', () => {
       flow('g', 'GRID', 0, 10), // eksport: −10
     ]))
 
-    expect(flows.get('spur-a')).toEqual({ kind: 'green', powerKw: 30, direction: 1 }) // od bloku do magistrali
-    expect(flows.get('spur-b')).toEqual({ kind: 'purple', powerKw: 20, direction: -1 }) // z magistrali do magazynu
-    expect(flows.get('spur-g')).toEqual({ kind: 'green', powerKw: 10, direction: -1 }) // eksport do sieci
-    expect(flows.get('trunk-0')).toEqual({ kind: 'green', powerKw: 30, direction: 1 })
-    expect(flows.get('trunk-1')).toEqual({ kind: 'green', powerKw: 10, direction: 1 })
+    expect(flows.get('spur-a')).toEqual({ kind: 'own', powerKw: 30, direction: 1 }) // od bloku do magistrali
+    expect(flows.get('spur-b')).toEqual({ kind: 'battery', powerKw: 20, direction: -1 }) // z magistrali do magazynu
+    expect(flows.get('spur-g')).toEqual({ kind: 'own', powerKw: 10, direction: -1 }) // eksport do sieci
+    expect(flows.get('trunk-0')).toEqual({ kind: 'own', powerKw: 30, direction: 1 })
+    expect(flows.get('trunk-1')).toEqual({ kind: 'own', powerKw: 10, direction: 1 })
   })
 
-  it('wieczór: import z sieci płynie od przyłącza, pobór budynku na bursztynowo', () => {
+  it('wieczór: import z sieci płynie od przyłącza, pobór budynku na pomarańczowo', () => {
     const flows = cableFlows(NETWORK, step([
       flow('a', 'APARTMENT_BLOCK', 0, 40), // −40
       flow('b', 'BATTERY', 15, 0), // rozładowanie: +15
       flow('g', 'GRID', 25, 0), // import: +25
     ]))
 
-    expect(flows.get('spur-g')).toEqual({ kind: 'amber', powerKw: 25, direction: 1 })
-    expect(flows.get('spur-a')).toEqual({ kind: 'amber', powerKw: 40, direction: -1 })
-    expect(flows.get('spur-b')?.kind).toBe('purple')
+    expect(flows.get('spur-g')).toEqual({ kind: 'import', powerKw: 25, direction: 1 })
+    expect(flows.get('spur-a')).toEqual({ kind: 'import', powerKw: 40, direction: -1 })
+    expect(flows.get('spur-b')?.kind).toBe('battery')
     // magistrala niesie energię w stronę −x, do bloku
-    expect(flows.get('trunk-0')).toEqual({ kind: 'amber', powerKw: 40, direction: -1 })
-    expect(flows.get('trunk-1')).toEqual({ kind: 'amber', powerKw: 25, direction: -1 })
+    expect(flows.get('trunk-0')).toEqual({ kind: 'import', powerKw: 40, direction: -1 })
+    expect(flows.get('trunk-1')).toEqual({ kind: 'import', powerKw: 25, direction: -1 })
   })
 
   it('kabel bez przepływu jest bezczynny', () => {
@@ -91,8 +91,8 @@ describe('wygląd kabla', () => {
   })
 
   it('większa moc: jaśniej, gęściej i szybciej', () => {
-    const small = flowLook({ kind: 'green', powerKw: 5, direction: 1 }, 100, 50)
-    const large = flowLook({ kind: 'green', powerKw: 100, direction: 1 }, 100, 50)
+    const small = flowLook({ kind: 'own', powerKw: 5, direction: 1 }, 100, 50)
+    const large = flowLook({ kind: 'own', powerKw: 100, direction: 1 }, 100, 50)
 
     expect(large.intensity).toBe(1)
     expect(small.intensity).toBeGreaterThan(0)
@@ -102,8 +102,8 @@ describe('wygląd kabla', () => {
   })
 
   it('liczba punktów rośnie z długością kabla i ma górną granicę', () => {
-    const shortCable = flowLook({ kind: 'green', powerKw: 50, direction: 1 }, 100, 10)
-    const longCable = flowLook({ kind: 'green', powerKw: 50, direction: 1 }, 100, 1000)
+    const shortCable = flowLook({ kind: 'own', powerKw: 50, direction: 1 }, 100, 10)
+    const longCable = flowLook({ kind: 'own', powerKw: 50, direction: 1 }, 100, 1000)
 
     expect(shortCable.particles).toBeGreaterThanOrEqual(1)
     expect(longCable.particles).toBe(40)

@@ -166,7 +166,7 @@ describe('opis ustawień', () => {
 
   it('awaria budynku to awaria paneli, a trzymanie ładunku ma godzinę końca', () => {
     expect(settingsCaption({ batteryMode: 'HOLD_FOR_EVENING', outages: [{ ...wind, assetId: 'block-1' }] }, assets))
-      .toBe('magazyn: trzymaj na wieczór (do 17:00) · awaria: Blok 1 (panele) 14:00–18:00')
+      .toBe('magazyn: trzymaj do 17:00 · awaria: Blok 1 (panele) 14:00–18:00')
   })
 
   it('limit 0 to zakaz eksportu, a nie brak limitu', () => {

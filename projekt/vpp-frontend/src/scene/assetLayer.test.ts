@@ -87,7 +87,7 @@ describe('warstwa obiektów makiety', () => {
       expect(material.emissiveIntensity).toBe(0)
     })
 
-  it('przyłącze: bursztyn przy imporcie, zieleń przy eksporcie, zgaszone bez wymiany', () => {
+  it('przyłącze: pomarańcz przy imporcie, zieleń przy eksporcie, zgaszone bez wymiany', () => {
     const layer = createAssetLayer(models)
     const body = find(grid, 'grid-body')
     layer.apply(new Map([['grid', { ...OFF, grid: { mode: 'import', level: 1 } }]]))

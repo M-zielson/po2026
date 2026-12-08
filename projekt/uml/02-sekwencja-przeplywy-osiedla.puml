@@ -36,7 +36,7 @@ note right of Flows
   odcinek magistrali: suma wstrzyknięć
   przyłączy na lewo od niego
   kolor: zielony (OZE, eksport),
-  bursztyn (import), fiolet (magazyn)
+  pomarańcz (import), fiolet (magazyn)
 end note
 Flows --> View : Map<idKabla, CableFlow>
 View -> Settings : failedAssets(result.settings.outages,\netykieta kwadransu)

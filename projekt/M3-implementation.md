@@ -1,6 +1,7 @@
 # M3 · Sterowanie i animacja
 
-**Termin z planu:** 9–22 grudnia 2026 r. **Stan na 8.12.2026:** funkcje są na `main`, zostaje wspólny odbiór i tag `m3`.
+**Termin z planu:** 9–22 grudnia 2026 r. **Stan na 8.12.2026:** funkcje są na `main`, trwa przebudowa panelu.
+Po niej wspólny odbiór i tag `m3`.
 
 Po M2 operator widział wynik doby. W M3 może na nią wpływać: wybiera strategię, steruje magazynem, ustawia awarie
 i limit eksportu, porównuje strategie na prawdziwych cenach, a makieta pokazuje przepływ prądu w każdej chwili doby.
@@ -23,12 +24,14 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Awarie i limit na wykresach, uszkodzone obiekty na makiecie | B | [38](https://github.com/M-zielson/po2026/pull/38) |
 | Wspólny zegar odtwarzania panelu i makiety, pauza i reset wyniku | A | [40](https://github.com/M-zielson/po2026/pull/40) |
 | Pasek czasu zawsze na ekranie, linia kwadransa na wykresach, stała wysokość makiety | B | [43](https://github.com/M-zielson/po2026/pull/43) |
+| Przebudowa panelu: kalendarz z dostępnymi dniami i ciekawymi dobami | B | [44](https://github.com/M-zielson/po2026/pull/44) |
+| Przebudowa panelu: przełączniki, czcionka, wspólne kolory panelu i makiety | B | [45](https://github.com/M-zielson/po2026/pull/45) |
 
 ## Decyzje
 
 - **Awaria budynku wyłącza same panele.** Mieszkańcy nadal zużywają prąd, więc awaria pokazuje utratę produkcji,
   a nie zniknięcie odbiorcy.
-- **„Trzymaj na wieczór” działa do 17:00** czasu osiedla. Do tej godziny magazyn może się ładować, ale się nie
+- **„Trzymaj do 17:00”** liczy się w czasie osiedla. Do tej godziny magazyn może się ładować, ale się nie
   rozładowuje. Od 17:00 decyduje wybrana strategia.
 - **Najpierw tryb magazynu, potem limit eksportu.** `ExportLimit` opakowuje `ManualOverride`, a ten wybraną strategię,
   więc limit obowiązuje w każdym trybie. Jeśli magazyn nie przyjmie nadwyżki, silnik zmniejsza produkcję paneli
@@ -36,6 +39,8 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 - **Awaria magazynu ma pierwszeństwo** przed trybem „ładuj teraz”. Energia w magazynie nie zmienia się do końca awarii.
 - **Przyłącze sieci nie może się zepsuć.** Bez sieci osiedle nie zbilansuje doby, a pracy wyspowej nie modelujemy.
 - **Porównanie strategii przejmuje z panelu awarie i limit, ale nie tryb magazynu**, bo zastąpiłby on decyzje obu strategii.
+- **Kolor znaczy wszędzie to samo.** Panel, dziennik i makieta biorą kolory z jednego pliku (`palette.ts`),
+  a czerwony jest tylko dla awarii i błędów. Wcześniej czerwony był też pobór z sieci.
 - **Panel i makieta pokazują ustawienia z wyniku**, a nie z formularza, który mógł się zmienić po ostatnim „Symuluj”.
 
 Dokładne zasady są w README: [Sterowanie silnikiem M3](README.md#sterowanie-silnikiem-m3),
@@ -67,7 +72,7 @@ Przed każdym punktem kliknij **Wyczyść** w sekcji „Sterowanie i zdarzenia�
 | limit eksportu 50 kW | 1110,9 | 505,1 | 302,0 | 63,6% | 323,07 |
 | limit eksportu 0 kW | 809,0 | 505,1 | 0,0 | 63,6% | 311,17 |
 | magazyn: ładuj teraz | 1477,8 | 895,5 | 880,0 | 35,5% | 554,80 |
-| magazyn: trzymaj na wieczór | 1477,8 | 600,3 | 774,5 | 56,7% | 392,71 |
+| magazyn: trzymaj do 17:00 | 1477,8 | 600,3 | 774,5 | 56,7% | 392,71 |
 
 **Dlaczego awaria paneli i limit eksportu obniżają koszt?** 21.06 w południe cena RCE jest ujemna, więc za oddawanie
 prądu do sieci osiedle płaci. Mniejszy eksport w tych godzinach to mniejsza strata. Awaria magazynu o 18:00

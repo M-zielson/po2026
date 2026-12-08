@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { downloadCsv } from '../api'
-import { EVENT_KIND, eventRows } from '../eventLog'
+import { eventRows } from '../eventLog'
 import type { SimulationRequest, SimulationResponse } from '../types'
+import { EventDot } from './EventDot'
 
 /** Zapisuje pobrany plik na dysku użytkownika (przez tymczasowy link z atrybutem download). */
 function saveFile(blob: Blob, filename: string) {
@@ -62,7 +63,7 @@ export function EventLog({ response, request, labels, index, onSelect }: {
             <li key={`${event.time}-${event.type}-${i}`}>
               <button type="button" disabled={stepIndex < 0} aria-current={stepIndex === index ? 'true' : undefined}
                 onClick={() => onSelect(stepIndex)} title="Pokaż ten kwadrans">
-                <span className={`event-dot event-${EVENT_KIND[event.type]}`} aria-hidden="true" />
+                <EventDot type={event.type} />
                 <time dateTime={event.time}>{label}</time>
                 <span>{event.description}</span>
               </button>

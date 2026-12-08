@@ -3,7 +3,8 @@ import {
   addOutage, BATTERY_MODE_LABEL, changeOutage, clearSettings, END_OF_DAY, OUTAGE_STARTS, outageAssets, outageEnds,
   outageTarget, parseExportLimit, removeOutage, settingsCaption,
 } from '../operatorSettings'
-import type { AssetConfig, BatteryMode, SimulationRequest } from '../types'
+import type { AssetConfig, SimulationRequest } from '../types'
+import { Switch } from './Switch'
 
 /**
  * Sekcja „Sterowanie i zdarzenia” formularza panelu: tryb magazynu, limit eksportu i awarie elementów.
@@ -30,15 +31,10 @@ export function OperatorControls({ assets, request, onChange }: {
       </summary>
 
       <div className="controls">
-        <label>
-          Magazyn{' '}
-          <select value={request.batteryMode ?? 'AUTO'} disabled={!hasBattery}
-            onChange={e => onChange({ ...request, batteryMode: e.target.value as BatteryMode })}>
-            {Object.entries(BATTERY_MODE_LABEL).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
-          </select>
-        </label>
-        <label>
-          Limit eksportu [kW]{' '}
+        <Switch label="Sterowanie magazynem" value={request.batteryMode ?? 'AUTO'} options={BATTERY_MODE_LABEL}
+          disabled={!hasBattery} onChange={batteryMode => onChange({ ...request, batteryMode })} />
+        <label className="field">
+          Limit eksportu [kW]
           <input type="number" min={0} step="any" placeholder="bez limitu" value={request.exportLimitKw ?? ''}
             onChange={e => onChange({ ...request, exportLimitKw: parseExportLimit(e.target.value) })} />
         </label>

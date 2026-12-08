@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { flowLook, MAX_PARTICLES, type CableFlow, type FlowKind, type FlowLook } from './flows'
+import { SCENE } from '../palette'
+import { flowLook, MAX_PARTICLES, type CableFlow, type FlowLook } from './flows'
 import { polylineLength, type CableNetwork, type Point } from './network'
 
 /**
@@ -14,13 +15,6 @@ const DOT_RADIUS = 0.55
 
 /** Słaba poświata kabla bez przepływu – sieć ma być widoczna także wtedy, gdy nic nie płynie. */
 const IDLE_GLOW = 0.35
-
-export const FLOW_COLORS: Record<FlowKind, string> = {
-  green: '#22c55e',
-  amber: '#f59e0b',
-  purple: '#a78bfa',
-  idle: '#64748b',
-}
 
 interface Cable {
   id: string
@@ -80,11 +74,11 @@ export function createEnergyLayer(network: CableNetwork, random: () => number = 
       new THREE.TubeGeometry(path, Math.max(4, Math.ceil(length / 2)), CABLE_RADIUS, 6, false),
       new THREE.MeshStandardMaterial({
         color: 0x1e293b, roughness: 0.45, metalness: 0.3,
-        emissive: new THREE.Color(FLOW_COLORS.idle), emissiveIntensity: IDLE_GLOW,
+        emissive: new THREE.Color(SCENE.idle), emissiveIntensity: IDLE_GLOW,
       }))
     tube.name = id
     const dots = new THREE.InstancedMesh(dotGeometry,
-      new THREE.MeshBasicMaterial({ color: FLOW_COLORS.green, toneMapped: false }), MAX_PARTICLES)
+      new THREE.MeshBasicMaterial({ color: SCENE.own, toneMapped: false }), MAX_PARTICLES)
     dots.count = 0
     dots.frustumCulled = false
     group.add(tube, dots)
@@ -114,7 +108,7 @@ export function createEnergyLayer(network: CableNetwork, random: () => number = 
       for (const cable of cables) {
         const flow = flows?.get(cable.id) ?? { kind: 'idle' as const, powerKw: 0, direction: 0 as const }
         const look = flowLook(flow, maxKw, cable.length)
-        const color = new THREE.Color(FLOW_COLORS[flow.kind])
+        const color = new THREE.Color(SCENE[flow.kind])
         cable.look = look
         cable.direction = flow.direction
         cable.tube.material.emissive.copy(color)

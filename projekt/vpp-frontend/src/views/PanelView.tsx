@@ -1,17 +1,21 @@
 import { useMemo } from 'react'
 import { batteryWasActive, type ChartSeries } from '../chartData'
 import {
-  BAND_LABEL_STEPS, batteryChart, conditionsChart, currentStepLine, DARK, fitBandLabels, LIGHT, powerChart,
+  BAND_LABEL_STEPS, batteryChart, conditionsChart, currentStepLine, fitBandLabels, powerChart,
 } from '../chartOptions'
+import { STRATEGY_HINT, STRATEGY_LABEL } from '../comparison'
 import { Chart } from '../components/Chart'
+import { DataSources } from '../components/DataSources'
 import { DayPicker } from '../components/DayPicker'
 import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
 import { OperatorControls } from '../components/OperatorControls'
+import { Switch } from '../components/Switch'
 import { outageBands, settingsCaption } from '../operatorSettings'
+import { DARK, LIGHT } from '../palette'
 import type { SimulationSession } from '../simulationSession'
 import { priceCaption, priceFallbackNotice } from '../prices'
-import type { AssetOutage, DayRange, EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
+import type { AssetOutage, DayRange, EstateConfig } from '../types'
 import { useMediaQuery, usePrefersDark } from '../useMediaQuery'
 
 /** Panel operatora: wybór dnia, pogody, cen i strategii, sterowanie i awarie, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
@@ -22,7 +26,7 @@ export function PanelView({ estate, days, session, series }: {
   series: ChartSeries | null
 }) {
   const { request, setRequest, response, loading, error, run, shownRequest, index, selectStep } = session
-  const { date, weather, prices, strategy } = request
+  const { date, strategy = 'RULE_BASED' } = request
   const colors = usePrefersDark() ? DARK : LIGHT
   const labelSteps = useMediaQuery('(max-width: 1100px)') ? BAND_LABEL_STEPS.narrow : BAND_LABEL_STEPS.wide
   // Z odpowiedzi, nie z formularza: formularz mógł się zmienić od ostatniego „Symuluj”.
@@ -55,28 +59,13 @@ export function PanelView({ estate, days, session, series }: {
         }}
       >
         <DayPicker value={date} range={days} onChange={day => setRequest({ ...request, date: day })} />
-        <label>
-          Pogoda{' '}
-          <select value={weather} onChange={e => setRequest({ ...request, weather: e.target.value as WeatherSource })}>
-            <option value="openmeteo">prawdziwa (Open-Meteo)</option>
-            <option value="synthetic">syntetyczna</option>
-          </select>
-        </label>
-        <label>
-          Ceny{' '}
-          <select value={prices} onChange={e => setRequest({ ...request, prices: e.target.value as PriceSource })}>
-            <option value="pse">rynkowe RCE (PSE)</option>
-            <option value="synthetic">syntetyczne</option>
-          </select>
-        </label>
-        <label>
-          Strategia{' '}
-          <select value={strategy} onChange={e => setRequest({ ...request, strategy: e.target.value as StrategyType })}>
-            <option value="RULE_BASED">regułowa</option>
-            <option value="PRICE_BASED">cenowa</option>
-          </select>
-        </label>
-        <button type="submit" disabled={loading}>
+        <DataSources request={request} onChange={setRequest} />
+        <div className="strategy">
+          <Switch label="Strategia magazynu" value={strategy} options={STRATEGY_LABEL}
+            onChange={next => setRequest({ ...request, strategy: next })} />
+          <p className="muted note">{STRATEGY_HINT[strategy]}</p>
+        </div>
+        <button type="submit" className="primary" disabled={loading}>
           {loading ? 'Liczę…' : 'Symuluj'}
         </button>
         <OperatorControls assets={estate.assets} request={request} onChange={setRequest} />

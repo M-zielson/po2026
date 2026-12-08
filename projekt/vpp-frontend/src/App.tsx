@@ -51,12 +51,12 @@ function SimulationViews({ estate, days, view }: Setup & { view: View }) {
   const step = response?.result.steps[index]
   return <>
     {view === 'panel' && response && step && series && <div className="controls">
-      <label>Kwadrans symulacji · {response.result.timeline.date}{' '}
+      <label className="field">Kwadrans symulacji
         <select value={index} onChange={event => session.selectStep(Number(event.target.value))}>
           {series.labels.map((label, i) => <option key={i} value={i}>{label}</option>)}
         </select>
       </label>
-      <div>
+      <div className="asset-reading">
         <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
       </div>
     </div>}

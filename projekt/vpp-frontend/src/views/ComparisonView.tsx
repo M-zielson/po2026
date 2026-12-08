@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react'
-import { DARK, LIGHT, comparisonBatteryChart, comparisonCostChart } from '../chartOptions'
+import { comparisonBatteryChart, comparisonCostChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
+import { DataSources } from '../components/DataSources'
 import { DayPicker } from '../components/DayPicker'
+import { EventDot } from '../components/EventDot'
 import { comparisonRows, STRATEGY_LABEL, toComparisonSeries, verdict } from '../comparison'
 import type { ComparisonSession } from '../comparisonSession'
-import { EVENT_KIND, eventRows } from '../eventLog'
+import { eventRows } from '../eventLog'
 import { formatKwh, formatPln } from '../format'
 import { comparisonRequest, settingsCaption } from '../operatorSettings'
+import { DARK, LIGHT } from '../palette'
 import { priceCaption, priceFallbackNotice } from '../prices'
-import type {
-  DayRange, EstateConfig, PriceSource, SimulationRequest, SimulationResponse, StrategyType, WeatherSource,
-} from '../types'
+import type { DayRange, EstateConfig, SimulationRequest, SimulationResponse, StrategyType } from '../types'
 import { usePrefersDark } from '../useMediaQuery'
 
 /** Dziennik jednej strategii w wersji do czytania (bez wyboru kwadransa – porównanie nie zmienia sesji panelu). */
@@ -23,7 +24,7 @@ function CompactEventLog({ title, response, labels }: { title: string; response:
         <ol className="event-list compact">
           {rows.map(({ event, label }, i) => (
             <li key={`${event.time}-${event.type}-${i}`}>
-              <span className={`event-dot event-${EVENT_KIND[event.type]}`} aria-hidden="true" />
+              <EventDot type={event.type} />
               <time dateTime={event.time}>{label}</time>
               <span>{event.description}</span>
             </li>
@@ -68,21 +69,8 @@ export function ComparisonView({ estate, days, comparison, initial }: {
         void run(request)
       }}>
         <DayPicker value={request.date} range={days} onChange={day => setRequest({ ...request, date: day })} />
-        <label>
-          Pogoda{' '}
-          <select value={request.weather} onChange={e => setRequest({ ...request, weather: e.target.value as WeatherSource })}>
-            <option value="openmeteo">prawdziwa (Open-Meteo)</option>
-            <option value="synthetic">syntetyczna</option>
-          </select>
-        </label>
-        <label>
-          Ceny{' '}
-          <select value={request.prices ?? 'pse'} onChange={e => setRequest({ ...request, prices: e.target.value as PriceSource })}>
-            <option value="pse">rynkowe RCE (PSE)</option>
-            <option value="synthetic">syntetyczne</option>
-          </select>
-        </label>
-        <button type="submit" disabled={loading}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
+        <DataSources request={request} onChange={setRequest} />
+        <button type="submit" className="primary" disabled={loading}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
       </form>
       {fromPanel && <p className="muted note">Ustawienia z panelu: {fromPanel}</p>}
       {manualBattery && (

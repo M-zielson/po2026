@@ -115,6 +115,12 @@ export function comparisonRows(response: ComparisonResponse): ComparisonRow[] {
 
 export const STRATEGY_LABEL: Record<StrategyType, string> = { RULE_BASED: 'regułowa', PRICE_BASED: 'cenowa' }
 
+/** Co robi strategia, jednym zdaniem pod przełącznikiem. Progi cenowe to PriceThresholds z vpp-engine. */
+export const STRATEGY_HINT: Record<StrategyType, string> = {
+  RULE_BASED: 'Ładuje magazyn nadwyżką produkcji i oddaje ją, gdy produkcji brakuje.',
+  PRICE_BASED: 'Ładuje magazyn poniżej 0,50 zł/kWh, rozładowuje powyżej 0,90 zł/kWh. Pomiędzy działa jak regułowa.',
+}
+
 /** Werdykt pod tabelą, np. „Po korekcie o magazyn taniej wychodzi strategia cenowa – o 41,62 zł.” */
 export function verdict(response: ComparisonResponse): string {
   const c = response.comparison

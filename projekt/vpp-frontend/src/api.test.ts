@@ -39,6 +39,15 @@ describe('klient API', () => {
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ date: '2025-06-21', weather: 'synthetic' })
   })
 
+  it('symulację można przerwać: sygnał trafia do fetch', async () => {
+    const { fetchFn, calls } = fakeFetch(200, {})
+    const { signal } = new AbortController()
+
+    await simulate({ date: '2025-06-21' }, fetchFn, signal)
+
+    expect(calls[0].init?.signal).toBe(signal)
+  })
+
   it('błąd z API ma kod HTTP i komunikat z pola error', async () => {
     const { fetchFn } = fakeFetch(503, { error: 'Brak pogody dla 2027-05-01' })
 

@@ -1,16 +1,24 @@
+import type { DayChange } from '../dayChange'
 import { formatKw, formatKwh, formatPercent, formatPln } from '../format'
 import type { DayMetrics } from '../types'
 
-/** Cztery karty KPI z planu projektu (import, eksport, samowystarczalność, koszt dnia) i pozostałe metryki. */
-export function KpiCards({ metrics: m }: { metrics: DayMetrics }) {
+/**
+ * Cztery karty KPI z planu projektu (import, eksport, samowystarczalność, koszt dnia) i pozostałe metryki.
+ * Przy zmienionych ustawieniach karty mówią też, co się zmieniło wobec doby z ustawieniami domyślnymi.
+ */
+export function KpiCards({ metrics: m, change }: { metrics: DayMetrics; change: DayChange | null }) {
   const cards = [
-    { label: 'Import z sieci', value: formatKwh(m.importKwh), hint: `koszt ${formatPln(m.importCostPln)}` },
-    { label: 'Eksport do sieci', value: formatKwh(m.exportKwh), hint: `przychód ${formatPln(m.exportRevenuePln)}` },
-    { label: 'Samowystarczalność', value: formatPercent(m.selfSufficiency), hint: 'zużycie pokryte bez importu' },
+    { label: 'Import z sieci', value: formatKwh(m.importKwh), hint: `koszt ${formatPln(m.importCostPln)}`, change: change?.importKwh },
+    { label: 'Eksport do sieci', value: formatKwh(m.exportKwh), hint: `przychód ${formatPln(m.exportRevenuePln)}`, change: change?.exportKwh },
+    {
+      label: 'Samowystarczalność', value: formatPercent(m.selfSufficiency), hint: 'zużycie pokryte bez importu',
+      change: change?.selfSufficiency,
+    },
     {
       label: 'Koszt dnia',
       value: formatPln(m.netCostPln),
       hint: m.netCostPln < 0 ? 'osiedle zarobiło' : 'import − eksport',
+      change: change?.cost,
     },
   ]
 
@@ -22,6 +30,7 @@ export function KpiCards({ metrics: m }: { metrics: DayMetrics }) {
             <div className="kpi-label">{card.label}</div>
             <div className="kpi-value">{card.value}</div>
             <div className="kpi-hint">{card.hint}</div>
+            <div className="kpi-change">{card.change}</div>
           </div>
         ))}
       </div>
@@ -30,6 +39,7 @@ export function KpiCards({ metrics: m }: { metrics: DayMetrics }) {
         {formatPercent(m.selfConsumption)} · szczyt importu {formatKw(m.peakImportKw)} · szczyt eksportu{' '}
         {formatKw(m.peakExportKw)}
       </p>
+      <p className="kpi-reason">{change?.reason}</p>
     </>
   )
 }

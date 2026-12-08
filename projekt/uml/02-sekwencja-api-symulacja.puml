@@ -17,6 +17,7 @@ Server -> Service : availableDays()
 Service --> Server : DayRange(first, last)
 Server --> Browser : 200 {"first": "2024-06-14", "last": dziś}
 Operator -> Browser : wybiera dzień z kalendarza (tylko z zakresu),\npogodę, strategię
+note right of Browser : 200 ms po ostatniej zmianie;\nnowa zmiana przerywa poprzednie zapytanie
 Browser -> Server : POST /api/simulate\n{"date": "2025-06-21", "weather": "openmeteo", ...}
 Server -> Server : JSON → SimulationRequest\n(brakujące pola = wartości domyślne)
 alt zły JSON, pusta treść, brak daty, nieznana wartość, nieznane pole

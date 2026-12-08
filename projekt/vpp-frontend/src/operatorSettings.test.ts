@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import estateJson from '../../data/estate.json'
 import {
-  addOutage, changeOutage, clearSettings, comparisonRequest, failedAssets, OUTAGE_STARTS, outageAssets, outageBands,
-  outageEnds, outageStatus, parseExportLimit, removeOutage, settingsCaption,
+  addOutage, changeOutage, clearSettings, comparisonRequest, exportLimitLabel, failedAssets, limitFromSlider, OUTAGE_STARTS,
+  outageAssets, outageBands, outageEnds, outageStatus, removeOutage, settingsCaption, unlimitedExportKw,
 } from './operatorSettings'
 import type { AssetConfig, AssetOutage, SimulationRequest } from './types'
 
@@ -126,8 +126,17 @@ describe('awarie w kwadransach doby', () => {
 })
 
 describe('limit eksportu', () => {
-  it.each([['', null], ['  ', null], ['0', 0], ['50', 50], ['12.5', 12.5], ['-5', -5], ['abc', null]])(
-    '„%s” → %s', (text, expected) => expect(parseExportLimit(text)).toBe(expected))
+  it('prawy koniec suwaka to łączna moc paneli i wiatraka, a bez źródeł 0', () => {
+    expect(unlimitedExportKw(assets)).toBe(230)
+    expect(unlimitedExportKw([{ ...assets[0], pvPeakKw: 41 }])).toBe(50)
+    expect(unlimitedExportKw(assets.filter(a => a.type === 'GRID' || a.type === 'BATTERY'))).toBe(0)
+  })
+
+  it.each([[0, 0, 'zakaz eksportu'], [50, 50, '50 kW'], [220, 220, '220 kW'], [230, null, 'bez limitu']])(
+    'suwak na %s → limit %s, „%s”', (value, limit, label) => {
+      expect(limitFromSlider(value, 230)).toBe(limit)
+      expect(exportLimitLabel(limit)).toBe(label)
+    })
 })
 
 describe('ustawienia w zapytaniu', () => {

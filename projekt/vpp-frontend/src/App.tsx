@@ -42,7 +42,7 @@ function useSetup(): { setup: Setup | null; error: string | null } {
 }
 
 function SimulationViews({ estate, days, view }: Setup & { view: View }) {
-  const session = useSimulationSession(view === 'panel')
+  const session = useSimulationSession()
   // Wynik porównania zostaje po przełączeniu zakładek; nie zmienia sesji panelu i makiety.
   const comparison = useComparison()
   const [assetId, selectAsset] = useState<string | null>(estate.assets[0]?.id ?? null)

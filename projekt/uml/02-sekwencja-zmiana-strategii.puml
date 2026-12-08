@@ -12,7 +12,7 @@ participant ManualOverride as Manual
 participant PriceBasedStrategy as Price
 participant RuleBasedStrategy as Rule
 participant Battery
-Operator -> Panel : wybór strategii i Symuluj
+Operator -> Panel : wybór strategii (doba liczy się sama)
 Panel -> Service : POST /api/simulate przez WebServer
 Service -> Adapter : simulate(..., settings, weather, prices, ...)
 Adapter -> Builder : build(estate, settings.strategy())

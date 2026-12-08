@@ -83,10 +83,28 @@ export function removeOutage(outages: AssetOutage[], index: number): AssetOutage
   return outages.filter((_, i) => i !== index)
 }
 
-/** Limit eksportu z pola liczbowego: puste = bez limitu (null), 0 = zakaz eksportu. */
-export function parseExportLimit(text: string): number | null {
-  const value = Number(text)
-  return text.trim() === '' || !Number.isFinite(value) ? null : value
+/** Krok suwaka limitu eksportu [kW]. */
+export const LIMIT_STEP_KW = 10
+
+/**
+ * Prawy koniec suwaka limitu, czyli „bez limitu”: łączna moc paneli i wiatraka w górę do pełnego kroku.
+ * Wyższy limit niczego by nie ograniczał. 0 = osiedle nie ma źródeł prądu.
+ */
+export function unlimitedExportKw(assets: AssetConfig[]): number {
+  const sources = assets.reduce((sum, asset) =>
+    sum + (asset.pvPeakKw || 0) + (asset.type === 'WIND_TURBINE' ? asset.ratedPowerKw : 0), 0)
+  return Math.ceil(sources / LIMIT_STEP_KW) * LIMIT_STEP_KW
+}
+
+/** Limit z położenia suwaka: 0 = zakaz eksportu, prawy koniec = bez limitu (null). */
+export function limitFromSlider(value: number, unlimitedKw: number): number | null {
+  return value >= unlimitedKw ? null : value
+}
+
+/** Podpis suwaka: „bez limitu”, „zakaz eksportu”, „50 kW”. */
+export function exportLimitLabel(limitKw: number | null | undefined): string {
+  if (limitKw == null) return 'bez limitu'
+  return limitKw === 0 ? 'zakaz eksportu' : `${limitKw.toLocaleString('pl-PL')} kW`
 }
 
 export function clearSettings(request: SimulationRequest): SimulationRequest {

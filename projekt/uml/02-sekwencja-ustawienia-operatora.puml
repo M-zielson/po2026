@@ -7,18 +7,19 @@ participant "OperatorControls\n(sekcja formularza)" as Controls
 participant "operatorSettings.ts\n(czyste funkcje)" as Logic
 participant "useSimulationSession\n(wspólne zapytanie)" as Session
 participant "PanelView\n(wyniki)" as Panel
+participant "dayChange.ts\n(różnica do doby domyślnej)" as Change
 participant "chartOptions.ts\n(wykresy ECharts)" as Charts
 participant "WebServer +\nSimulationService\n(vpp-app)" as Server
 participant "SettingsValidator\n(vpp-app)" as Validator
 participant "Simulation\n(vpp-engine)" as Engine
 participant "ComparisonView\n(#/porownanie)" as Compare
 
-== Zmiana ustawień (bez zapytania do serwera) ==
+== Zmiana ustawień ==
 Operator -> Controls : tryb magazynu
 Controls -> Session : setRequest({batteryMode})
-Operator -> Controls : limit eksportu
-Controls -> Logic : parseExportLimit(tekst)
-Logic --> Controls : puste = null (bez limitu), 0 = zakaz eksportu
+Operator -> Controls : suwak limitu eksportu (co 10 kW)
+Controls -> Logic : limitFromSlider(wartość, unlimitedExportKw(assets))
+Logic --> Controls : prawy koniec = null (bez limitu), 0 = zakaz eksportu
 Controls -> Session : setRequest({exportLimitKw})
 Operator -> Controls : Dodaj awarię / zmiana elementu i godzin / Usuń
 Controls -> Logic : addOutage / changeOutage / removeOutage
@@ -30,25 +31,28 @@ end note
 Logic --> Controls : nowa lista awarii
 Controls -> Session : setRequest({outages})
 
-== Symuluj ==
-Operator -> Panel : Symuluj
-Panel -> Session : run(request)
+== Liczenie na żywo ==
+Session -> Session : pauza odtwarzania, przerwanie poprzedniego\nobliczenia, 200 ms czekania na kolejną zmianę
+note right of Session
+  calculate(): po przerwaniu spóźniona odpowiedź
+  niczego nie zmienia – wygrywa ostatnia zmiana
+end note
 Session -> Server : POST /api/simulate\n{date, ..., batteryMode, outages, exportLimitKw}
 Server -> Validator : requireValid(request)
 alt błędne ustawienia (np. nachodzące awarie jednego elementu)
     Validator --> Server : InvalidRequestException(problems)
     Server --> Session : 400 {"error", "problems"}
-    Session --> Panel : błąd; poprzedni wynik zostaje
+    Session --> Panel : błąd (CalculationError); poprzedni wynik zostaje\nz opisem swoich ustawień: settingsCaption(result.settings)
+else brak połączenia albo pogody (0, 503)
+    Server --> Session : błąd
+    Session --> Panel : błąd, poprzedni wynik i „Spróbuj ponownie” (retry)
 else ustawienia poprawne
     Validator --> Server : ok
     Server -> Engine : run(timeline) z OperatorSettings
     group ustawienia wykonane przez silnik
         Engine --> Server : SimulationResult (z settings)
         Server --> Session : 200 SimulationResponse
-        Session --> Panel : nowy wynik
-        Panel -> Logic : settingsCaption(result.settings, assets)
-        Logic --> Panel : „magazyn: ładuj teraz · awaria: Wiatrak 14:00–18:00”
-        note right of Panel : ustawienia z odpowiedzi serwera –\nformularz mógł się już zmienić
+        Session --> Panel : nowy wynik, ta sama godzina doby
         Panel -> Logic : outageBands(outages, etykiety kwadransów, assets)
         Logic --> Panel : rozłączne pasy: od–do i nazwy zepsutych elementów
         Panel -> Charts : fitBandLabels(pasy, liczba kroków, miejsce na podpis)
@@ -57,6 +61,17 @@ else ustawienia poprawne
         Charts --> Panel : moc osiedla z pasami awarii i linią limitu
         Panel -> Charts : batteryChart(serie, kolory, pasy awarii magazynu)
         Charts --> Panel : wykres magazynu
+    end
+    opt ustawienia inne niż domyślne
+        opt nie ma jeszcze doby domyślnej dla tej pogody i cen (sameConditions)
+            Session -> Change : defaultDay(request)
+            Change --> Session : strategia regułowa, automat, bez awarii i limitu
+            Session -> Server : POST /api/simulate
+            Server --> Session : 200 SimulationResponse (baseline)
+        end
+        Session --> Panel : baseline
+        Panel -> Change : dayChange(baseline, wynik)
+        Change --> Panel : „5,40 zł taniej niż przy ustawieniach domyślnych”,\nzmiana importu, eksportu i samowystarczalności, przyczyna
     end
 end
 

@@ -36,12 +36,13 @@ export function getDays(fetchFn: Fetch = fetch): Promise<DayRange> {
   return request<DayRange>(fetchFn, '/api/days')
 }
 
-/** POST /api/simulate – jedna doba: wyniki wszystkich kroków i metryki. */
-export function simulate(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<SimulationResponse> {
+/** POST /api/simulate – jedna doba: wyniki wszystkich kroków i metryki; signal pozwala przerwać zapytanie. */
+export function simulate(body: SimulationRequest, fetchFn: Fetch = fetch, signal?: AbortSignal): Promise<SimulationResponse> {
   return request<SimulationResponse>(fetchFn, '/api/simulate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
 }
 

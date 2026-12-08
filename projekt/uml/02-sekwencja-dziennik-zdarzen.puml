@@ -11,7 +11,7 @@ participant "EventLogListener\n(vpp-data)" as Log
 participant "CsvExporter\n(vpp-data)" as Csv
 
 == Doba z dziennikiem ==
-Operator -> Panel : Symuluj
+Operator -> Panel : otwarcie strony albo zmiana ustawień
 Panel -> Server : POST /api/simulate
 Server -> Service : simulate(request, [])
 Service -> Log ** : new EventLogListener()

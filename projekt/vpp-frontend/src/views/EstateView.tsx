@@ -7,7 +7,6 @@ import { EstateScene } from '../scene/EstateScene'
 import { cableFlows, dayMaxKw, injection } from '../scene/flows'
 import { assetLabels } from '../scene/layout'
 import { buildNetwork } from '../scene/network'
-import { TimeBar } from '../scene/TimeBar'
 import type { SimulationSession } from '../simulationSession'
 import type { AssetConfig, EstateConfig, StepResult } from '../types'
 import './estate.css'
@@ -48,7 +47,7 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
   /** Etykiety kwadransów z wykresów panelu (czas lokalny, także dni zmiany czasu). */
   labels: string[]
 }) {
-  const { response, index, selectStep, loading, error } = session
+  const { response, index, loading, error } = session
   const selected = estate.assets.find(asset => asset.id === selectedId)
 
   const network = useMemo(() => buildNetwork(estate.assets), [estate])
@@ -105,7 +104,6 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
           <p className="scene-note">Bryły przedstawiają położenie zasobów. Ich wymiary są umowne.</p>
         </aside>
       </div>
-      {steps.length > 0 && <TimeBar steps={steps} labels={labels} step={index} onStep={selectStep} />}
       <details className="estate-directory">
         <summary>Lista obiektów osiedla</summary>
         <div className="estate-table-scroll">

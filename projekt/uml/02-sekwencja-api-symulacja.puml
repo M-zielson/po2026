@@ -61,6 +61,12 @@ note right of Metrics
   są sumowane oddzielnie.
 end note
 Metrics --> Service : DayMetrics
+note over Service, Metrics
+  M3AcceptanceTest sprawdza 12 scenariuszy odbioru
+  od SimulationService do wyników i metryk.
+  Pogoda i ceny RCE pochodzą z cache repozytorium.
+  Weryfikuje KPI tabel, bilans każdego kroku i limity eksportu.
+end note
 Service -> Log : events()
 Log --> Service : List<SimulationEvent>
 Service --> Server : SimulationResponse(result, metrics, events, priceSource)

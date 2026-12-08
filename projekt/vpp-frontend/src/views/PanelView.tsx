@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { batteryWasActive, type ChartSeries } from '../chartData'
-import { BAND_LABEL_STEPS, batteryChart, conditionsChart, DARK, fitBandLabels, LIGHT, powerChart } from '../chartOptions'
+import {
+  BAND_LABEL_STEPS, batteryChart, conditionsChart, currentStepLine, DARK, fitBandLabels, LIGHT, powerChart,
+} from '../chartOptions'
 import { Chart } from '../components/Chart'
 import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
@@ -35,6 +37,7 @@ export function PanelView({ estate, session, series }: {
       conditions: conditionsChart(series, colors),
     }
   }, [series, settings, colors, estate, labelSteps])
+  const now = useMemo(() => currentStepLine(index, colors), [index, colors])
 
   const shownDate = response?.result.timeline.date
   const fallback = response && priceFallbackNotice(response.priceSource)
@@ -93,7 +96,7 @@ export function PanelView({ estate, session, series }: {
             index={index} onSelect={selectStep} />
 
           <h3>Moc osiedla</h3>
-          <Chart option={charts.power} label="Wykres mocy osiedla w ciągu doby" />
+          <Chart option={charts.power} overlay={now} label="Wykres mocy osiedla w ciągu doby" />
 
           <h3>Magazyn energii</h3>
           {!batteryWasActive(series) && (
@@ -101,11 +104,11 @@ export function PanelView({ estate, session, series }: {
               Magazyn nie pracował tej doby – nie było nadwyżki produkcji do zmagazynowania albo osiedle nie ma magazynu.
             </p>
           )}
-          <Chart option={charts.battery} height={220} label="Wykres stanu magazynu energii" />
+          <Chart option={charts.battery} overlay={now} height={220} label="Wykres stanu magazynu energii" />
 
           <h3>Cena energii i słońce</h3>
           <p className="muted note">{priceCaption(response.priceSource)}</p>
-          <Chart option={charts.conditions} height={220} label="Wykres ceny energii i promieniowania" />
+          <Chart option={charts.conditions} overlay={now} height={220} label="Wykres ceny energii i promieniowania" />
         </div>
       )}
     </section>

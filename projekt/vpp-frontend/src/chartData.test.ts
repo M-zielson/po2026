@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { batteryWasActive, localTimeLabel, toChartSeries } from './chartData'
-import { batteryChart, conditionsChart, fitBandLabels, LIGHT, powerChart } from './chartOptions'
+import { batteryChart, conditionsChart, currentStepLine, fitBandLabels, LIGHT, powerChart } from './chartOptions'
 import type { SimulationResult, StepResult } from './types'
 
 const ZONE = 'Europe/Warsaw'
@@ -106,6 +106,17 @@ describe('serie wykresów', () => {
     expect(power.series.map((x) => x.name)).toEqual(['Produkcja', 'Zużycie', 'Import z sieci', 'Eksport do sieci'])
     expect((batteryChart(s, LIGHT) as { series: unknown[] }).series).toHaveLength(2)
     expect((conditionsChart(s, LIGHT) as { series: unknown[] }).series).toHaveLength(2)
+  })
+  it('linia wybranego kwadransa: osobna seria bez nazwy, zawsze z tym samym id', () => {
+    const lineAt = (index: number) =>
+      (currentStepLine(index, LIGHT) as { series: { id: string; name?: string; markLine: { data: object[] } }[] }).series
+    // 99 to ostatni kwadrans doby ze zmianą czasu na zimowy
+    for (const index of [0, 48, 99]) {
+      expect(lineAt(index)).toHaveLength(1)
+      expect(lineAt(index)[0].markLine.data).toEqual([{ xAxis: index }])
+      expect(lineAt(index)[0].name).toBeUndefined() // bez nazwy nie trafia do legendy
+      expect(lineAt(index)[0].id).toBe(lineAt(0)[0].id) // to samo id: ECharts przesuwa linię, zamiast dodawać nową
+    }
   })
   describe('awarie i limit eksportu', () => {
     interface Marked {

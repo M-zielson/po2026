@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { AssetReading } from '../components/AssetReading'
 import { formatKw, formatKwh } from '../format'
-import { failedAssets, outageStatus } from '../operatorSettings'
+import { failedAssets, outageAssets, outageStatus } from '../operatorSettings'
 import { consumptionPeaks } from '../scene/assetLook'
 import { EstateScene } from '../scene/EstateScene'
 import { cableFlows, dayMaxKw, injection } from '../scene/flows'
@@ -62,6 +62,7 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
     ? { step, flows: cableFlows(network, step), maxKw, peaks, failed: failedAssets(outages ?? [], label) } : null),
     [network, step, maxKw, peaks, outages, label])
   const status = selected && outageStatus(selected, outages ?? [], label)
+  const canFail = selected !== undefined && outageAssets([selected]).length > 0
 
   return (
     <section className="estate">
@@ -96,7 +97,8 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
                 {selected.dwellings > 0 && <><dt>Liczba lokali</dt><dd>{selected.dwellings}</dd></>}
                 {selected.ratedPowerKw > 0 && <><dt>Moc znamionowa</dt><dd>{selected.ratedPowerKw} kW</dd></>}
                 {selected.capacityKwh > 0 && <><dt>Pojemność</dt><dd>{selected.capacityKwh} kWh</dd></>}
-                {status && <><dt>Stan</dt><dd className="asset-failure">{status}</dd></>}
+                {/* Wiersz jest przez całą dobę: gdyby pojawiał się tylko w czasie awarii, makieta zmieniałaby wysokość. */}
+                {step && canFail && <><dt>Stan</dt><dd className={status ? 'asset-failure' : undefined}>{status ?? 'sprawny'}</dd></>}
                 {step && <CurrentPower asset={selected} step={step} />}
               </dl>
             </> : <p className="muted">Kliknij obiekt na makiecie lub wybierz go z listy.</p>}

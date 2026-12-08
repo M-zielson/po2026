@@ -800,11 +800,11 @@ vpp-frontend/
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
     ├── operatorSettings.ts   ustawienia operatora: lista awarii, limit eksportu, opis ustawień, awarie w kwadransach doby
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
-    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki, pasy awarii, linia limitu)
+    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki, pasy awarii, linia limitu i wybranego kwadransa)
     ├── useMediaQuery.ts      warunek CSS @media w React: ciemny motyw, wąski ekran
     ├── components/
     │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
-    │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
+    │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, nakładka bez przebudowy, sprzątanie)
     │   ├── KpiCards.tsx      karty KPI
     │   └── OperatorControls.tsx  sterowanie i zdarzenia: tryb magazynu, limit eksportu, awarie
     ├── scene/
@@ -863,6 +863,8 @@ Ręczny wybór kwadransa (także w dzienniku zdarzeń), edycja formularza i rozp
 włączają pauzę. Nowy wynik otwiera się na pierwszym kroku z zatrzymanym zegarem.
 Po błędzie obliczeń poprzedni wynik pozostaje dostępny w pauzie. Po ostatnim kroku zegar
 wraca na początek doby, również w dniach z 92 lub 100 kwadransami.
+Pasek jest przyklejony do dołu okna, więc przycisk ▶ i godzina są widoczne obok wykresów i makiety.
+W oknie niższym niż 480 px (telefon poziomo) stoi na końcu strony, żeby nie zasłaniać treści.
 
 - **Kable.** Wszystkie obiekty łączy magistrala biegnąca najszerszą „ulicą” osiedla. Do każdego
   obiektu prowadzi odgałęzienie pod kątem prostym, które omija inne budynki (domy z drugiego
@@ -888,7 +890,9 @@ wraca na początek doby, również w dniach z 92 lub 100 kwadransami.
     przy odtwarzaniu okna nie migają;
   - w czasie awarii na czerwono świecą panele budynku (okna działają dalej, bo zużycie zostaje), łopaty
     wiatraka albo bryła magazynu. Inspektor pokazuje wtedy stan, np. „awaria paneli 10:00–14:00”, więc
-    zepsuty wiatrak różni się od stojącego z braku wiatru. Awarie pochodzą z wyniku doby, nie z formularza.
+    zepsuty wiatrak różni się od stojącego z braku wiatru. Poza awarią stan to „sprawny” – wiersz jest
+    w inspektorze przez całą dobę, żeby makieta nie zmieniała wysokości podczas odtwarzania.
+    Awarie pochodzą z wyniku doby, nie z formularza.
 
 ![Widok osiedla – awaria paneli Bloku 1 w południe 2025-06-21](docs/img/widok-osiedla-awaria.png)
 
@@ -918,7 +922,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, formatowanie liczb, ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii i linia limitu na wykresach, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, formatowanie liczb, ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii, linia limitu i linia wybranego kwadransa na wykresach, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
@@ -968,6 +972,9 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   3. *Cena energii i słońce* – cena [zł/kWh] i promieniowanie na panel [W/m²]; pokazuje, dlaczego
      produkcja i koszty wyglądają tak, a nie inaczej (np. ujemna cena RCE w słoneczne południe i szczyt
      wieczorem). Pod tytułem podpis źródła cen (np. „rynkowe RCE (PSE) – cena hurtowa…”).
+- Pionowa linia na wszystkich trzech wykresach to wybrany kwadrans. Przesuwa się podczas odtwarzania doby,
+  po ruszeniu suwaka i po kliknięciu zdarzenia w dzienniku. Zmienia się tylko ta linia, a nie cały wykres,
+  więc serie ukryte w legendzie zostają ukryte.
 - Podpis pasa awarii znika, gdy wszedłby na następny pas (krótkie awarie, wąski ekran). Wszystkie awarie
   z godzinami są zawsze w opisie ustawień nad wynikami.
 - Kolory wykresów dopasowują się do jasnego / ciemnego motywu systemu, wykresy – do szerokości okna.

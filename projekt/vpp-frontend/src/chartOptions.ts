@@ -130,6 +130,30 @@ function exportLimitLine(limitKw: number | null, colors: ChartColors): object {
   }
 }
 
+/**
+ * Pionowa linia wybranego kwadransa. Osobna seria ze stałym id: przy odtwarzaniu doby Chart podmienia
+ * tylko ją, bez przebudowy wykresu. Bez nazwy, więc nie ma jej w legendzie.
+ */
+export function currentStepLine(index: number, colors: ChartColors): EChartsCoreOption {
+  return {
+    series: [{
+      id: 'current-step',
+      type: 'line',
+      data: [],
+      silent: true,
+      tooltip: { show: false },
+      markLine: {
+        silent: true,
+        symbol: 'none',
+        animation: false,
+        label: { show: false },
+        lineStyle: { type: 'solid', width: 1.5, color: colors.text },
+        data: [{ xAxis: index }],
+      },
+    }],
+  }
+}
+
 /** Wykres 1: moc osiedla – produkcja, zużycie, import i eksport [kW], pasy awarii i limit eksportu. */
 export function powerChart(series: ChartSeries, colors: ChartColors, outages: OutageBand[] = [],
   exportLimitKw: number | null = null): EChartsCoreOption {

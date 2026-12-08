@@ -369,15 +369,29 @@ class WebServerTest {
         assertThat(body(response).get("error").asText()).contains("Limit eksportu");
     }
 
-    @Test
-    void ustawieniaNieobslugiwanePrzezSilnikTo400ZOpisem() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"AUTO", "CHARGE_NOW", "HOLD_FOR_EVENING"})
+    void sterowanieSilnikiemPrzezApi(String mode) throws Exception {
         startWithEngine();
 
         HttpResponse<String> response = post("/api/simulate", """
-                {"date": "2025-06-21", "batteryMode": "CHARGE_NOW"}""");
+                {"date": "2025-06-21", "weather": "synthetic", "batteryMode": "%s",
+                 "exportLimitKw": 0,
+                 "outages": [{"assetId": "block-1", "from": "00:00", "to": "00:00"}]}
+                """.formatted(mode));
 
-        assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(body(response).get("error").asText()).contains("nie obsługuje");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var steps = body(response).required("result").required("steps");
+        assertThat(steps).hasSize(96);
+        for (var step : steps) {
+            assertThat(step.required("gridKw").asDouble()).isGreaterThanOrEqualTo(-1e-9);
+            for (var flow : step.required("flows")) {
+                if (flow.required("assetId").asText().equals("block-1")) {
+                    assertThat(flow.required("productionKw").asDouble()).isZero();
+                    assertThat(flow.required("consumptionKw").asDouble()).isPositive();
+                }
+            }
+        }
     }
 
     // ---------- walidacja ustawień i polskie komunikaty ----------
@@ -463,10 +477,12 @@ class WebServerTest {
 
     @Test
     void bladBezProblemowNieMaPolaProblems() throws Exception {
-        startWithEngine();
+        start((estate, timeline, settings, weather, prices, listeners) -> {
+            throw new IllegalArgumentException("Błąd parametrów symulacji");
+        });
 
         HttpResponse<String> response = post("/api/simulate", """
-                {"date": "2025-06-21", "batteryMode": "CHARGE_NOW"}""");
+                {"date": "2025-06-21", "weather": "synthetic", "prices": "synthetic"}""");
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(body(response).has("problems")).isFalse();

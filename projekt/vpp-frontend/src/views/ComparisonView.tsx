@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react'
 import { DARK, LIGHT, comparisonBatteryChart, comparisonCostChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
+import { DayPicker } from '../components/DayPicker'
 import { comparisonRows, STRATEGY_LABEL, toComparisonSeries, verdict } from '../comparison'
 import type { ComparisonSession } from '../comparisonSession'
 import { EVENT_KIND, eventRows } from '../eventLog'
 import { formatKwh, formatPln } from '../format'
 import { comparisonRequest, settingsCaption } from '../operatorSettings'
 import { priceCaption, priceFallbackNotice } from '../prices'
-import type { EstateConfig, PriceSource, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
+import type {
+  DayRange, EstateConfig, PriceSource, SimulationRequest, SimulationResponse, StrategyType, WeatherSource,
+} from '../types'
 import { usePrefersDark } from '../useMediaQuery'
 
 /** Dziennik jednej strategii w wersji do czytania (bez wyboru kwadransa – porównanie nie zmienia sesji panelu). */
@@ -35,8 +38,9 @@ function CompactEventLog({ title, response, labels }: { title: string; response:
  * Porównanie strategii (UC8): ta sama doba – pogoda i ceny – policzona strategią regułową i cenową.
  * Tabela KPI z różnicą i lepszą wartością, koszt narastająco, stan magazynu na tle ceny i oba dzienniki.
  */
-export function ComparisonView({ estate, comparison, initial }: {
+export function ComparisonView({ estate, days, comparison, initial }: {
   estate: EstateConfig
+  days: DayRange
   comparison: ComparisonSession
   /** Formularz panelu – punkt wyjścia porównania: dzień, pogoda, ceny, awarie i limit eksportu. */
   initial: SimulationRequest
@@ -63,10 +67,7 @@ export function ComparisonView({ estate, comparison, initial }: {
         e.preventDefault()
         void run(request)
       }}>
-        <label>
-          Dzień <input type="date" value={request.date} required
-            onChange={e => setRequest({ ...request, date: e.target.value })} />
-        </label>
+        <DayPicker value={request.date} range={days} onChange={day => setRequest({ ...request, date: day })} />
         <label>
           Pogoda{' '}
           <select value={request.weather} onChange={e => setRequest({ ...request, weather: e.target.value as WeatherSource })}>
@@ -81,7 +82,7 @@ export function ComparisonView({ estate, comparison, initial }: {
             <option value="synthetic">syntetyczne</option>
           </select>
         </label>
-        <button type="submit" disabled={loading || !request.date}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
+        <button type="submit" disabled={loading}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
       </form>
       {fromPanel && <p className="muted note">Ustawienia z panelu: {fromPanel}</p>}
       {manualBattery && (

@@ -35,6 +35,12 @@ export interface AssetConfig {
   position: Position
 }
 
+/** GET /api/days – dni do wyboru w kalendarzu („RRRR-MM-DD”), razem z oboma końcami. */
+export interface DayRange {
+  first: string
+  last: string
+}
+
 /** GET /api/estate */
 export interface EstateConfig {
   name: string

@@ -23,6 +23,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -127,6 +128,23 @@ class WebServerTest {
         assertThat(estate.get("location").get("zone").asText()).isEqualTo("Europe/Warsaw");
         assertThat(estate.get("assets")).hasSize(16);
         assertThat(estate.get("assets").get(0).get("position").get("x").asDouble()).isEqualTo(-60);
+    }
+
+    // ---------- GET /api/days ----------
+
+    @Test
+    void dniDoWyboruOdPierwszychCenRceDoDzis() throws Exception {
+        startWithEngine();
+        LocalDate before = LocalDate.now(ESTATE.location().zone());
+
+        HttpResponse<String> response = get("/api/days");
+
+        LocalDate after = LocalDate.now(ESTATE.location().zone());
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode days = body(response);
+        assertThat(days.get("first").asText()).isEqualTo("2024-06-14");
+        // test może trafić na północ, stąd dwa odczyty zegara
+        assertThat(LocalDate.parse(days.get("last").asText())).isBetween(before, after);
     }
 
     // ---------- POST /api/simulate ----------

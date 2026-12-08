@@ -1,0 +1,37 @@
+.day-picker { position: relative; display: inline-flex; max-width: 100%; align-items: center; gap: 2px; }
+.day-picker button { font: inherit; color: var(--text); cursor: pointer; }
+.day-picker button:focus-visible, .day-picker select:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.day-picker button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+.day-picker .day-step { flex: none; width: 36px; height: 40px; border: 0; border-radius: 6px; background: none; font-size: 1.4rem; line-height: 1; }
+.day-picker .day-step:hover:not(:disabled) { background: var(--border); }
+/* stała szerokość: strzałki nie uciekają spod kursora, gdy zmienia się długość nazwy dnia */
+.day-picker .day-value { width: 19.5em; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-weight: 600; }
+.day-value:hover, .day-value[aria-expanded=true] { border-color: var(--text); }
+
+.day-popover { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: flex; background: var(--surface); border: 1px solid var(--muted); border-radius: 8px; box-shadow: 0 12px 36px #00000040; }
+.day-popover p { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }
+.notable-days { width: 270px; padding: 16px; border-right: 1px solid var(--border); }
+.notable-days h4 { margin: 0 0 6px; font-size: .9rem; font-weight: 500; color: var(--muted); }
+.notable-days ul { margin: 0 -8px; padding: 0; list-style: none; }
+.notable-days button { width: 100%; padding: 7px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.notable-days button:hover, .notable-days button[aria-current] { background: var(--bg); }
+.notable-days b, .notable-days span { display: block; }
+.notable-days b { font-weight: 600; }
+.notable-days span { font-size: .85rem; color: var(--muted); }
+
+.day-month { width: 296px; padding: 16px; }
+.day-month-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.day-month-heading select { padding: 6px 4px; border: 0; border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
+.day-month table { width: 100%; table-layout: fixed; background: none; }
+.day-month th, .day-month td { padding: 0; border: 0; text-align: center; }
+.day-month th { height: 28px; font-size: .8rem; font-weight: 500; color: var(--muted); }
+.day-month td { height: 38px; }
+.day-month td button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: none; font-variant-numeric: tabular-nums; }
+.day-month td button:hover:not(:disabled) { background: var(--border); }
+.day-month td button[aria-current] { background: var(--text); color: var(--surface); font-weight: 600; }
+
+@media (max-width: 660px) {
+  .day-popover { flex-direction: column-reverse; width: 296px; }
+  .day-month, .notable-days { width: auto; }
+  .notable-days { border-right: 0; border-top: 1px solid var(--border); }
+}

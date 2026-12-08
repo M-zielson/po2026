@@ -615,8 +615,15 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         + {static} withRealData(e : EstateConfig, s : DaySimulator, weatherCacheDir : Path,\n  priceCacheDir : Path, pricesCsv : Path) : SimulationService
         + simulate(r : SimulationRequest, listeners : List<SimulationListener>) : SimulationResponse
         + compare(r : SimulationRequest) : ComparisonResponse
+        + availableDays() : DayRange
         - pricesFor(r : SimulationRequest, t : Timeline) : DayPrices
         - run(t : Timeline, s : OperatorSettings, w : WeatherProvider,\n  p : DayPrices, listeners : List<SimulationListener>) : SimulationResponse
+    }
+    class DayRange <<record>> {
+        first : LocalDate
+        last : LocalDate
+        --
+        + {static} available(clock : Clock, zone : ZoneId) : DayRange
     }
     class "SimulationService.DayPrices" as DayPrices <<record>> {
         prices : List<Double>
@@ -693,6 +700,7 @@ package "vpp-app (pl.agh.po.vpp.app)" {
         + start(port : int) : WebServer
         + stop()
         GET /api/estate
+        GET /api/days
         POST /api/simulate
         POST /api/simulate/csv
         POST /api/compare
@@ -756,6 +764,8 @@ SimulationService ..> CachingPriceProvider : <<create>>
 SimulationService ..> PseRcePriceProvider : <<create>>
 SimulationService ..> PricesUnavailableException : łapie → zapas syntetyczny
 SimulationService ..> DayPrices : <<create>>
+SimulationService ..> DayRange : <<create>> dni do kalendarza strony
+DayRange ..> PseRcePriceProvider : FIRST_DAY
 DayPrices --> PriceInfo
 CliOptions --> PriceSource
 SimulationRequest --> PriceSource

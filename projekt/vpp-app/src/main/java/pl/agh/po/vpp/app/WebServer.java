@@ -26,6 +26,7 @@ import java.util.List;
  * <ul>
  *   <li>{@code /} – zbudowany frontend (moduł vpp-frontend, katalog {@code public/} w jarze),</li>
  *   <li>{@code GET /api/estate} – opis osiedla ({@link pl.agh.po.vpp.domain.EstateConfig}),</li>
+ *   <li>{@code GET /api/days} – dni do wyboru w kalendarzu ({@link DayRange}),</li>
  *   <li>{@code POST /api/simulate} – jedna doba: {@link SimulationRequest} → {@link SimulationResponse}
  *       (wyniki, metryki, dziennik zdarzeń i rzeczywiste źródło cen {@link PriceInfo}),</li>
  *   <li>{@code POST /api/simulate/csv} – ta sama doba jako plik CSV do pobrania ({@link CsvExporter}: wyniki
@@ -104,6 +105,7 @@ public final class WebServer {
             log.warn("Brak zbudowanego frontendu w jarze ({}) – działa tylko API", FRONTEND_DIRECTORY);
         }
         config.routes.get("/api/estate", ctx -> json(ctx, 200, service.estate()));
+        config.routes.get("/api/days", ctx -> json(ctx, 200, service.availableDays()));
         config.routes.post("/api/simulate", ctx -> handle(ctx,
                 request -> json(ctx, 200, service.simulate(request, List.of()))));
         config.routes.post("/api/simulate/csv", ctx -> handle(ctx,

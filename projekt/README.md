@@ -633,6 +633,18 @@ java -jar vpp-app/target/vpp-app.jar --serve --port 8080
 Opis osiedla z `data/estate.json` (nazwa, lokalizacja, elementy z pozycjami na makiecie 3D) –
 format jak w sekcji [Plik osiedla](#plik-osiedla-estatejson).
 
+### `GET /api/days`
+
+Dni do wyboru w kalendarzu strony, razem z oboma końcami:
+
+```json
+{ "first": "2024-06-14", "last": "2026-12-08" }
+```
+
+`first` to pierwszy dzień kwadransowych notowań RCE, a `last` to dziś w strefie osiedla (`DayRange`).
+To podpowiedź dla strony, a nie walidacja: `POST /api/simulate` i konsola przyjmują też inne dni, np. na danych
+syntetycznych. Zakres nie zależy od opcji `--prices-csv`.
+
 ### `POST /api/simulate`
 
 Liczy jedną dobę. Wymagana jest tylko data; pozostałe pola mają wartości domyślne.
@@ -792,12 +804,13 @@ vpp-frontend/
 ├── package.json      zależności z dokładnymi wersjami (+ package-lock.json)
 ├── vite.config.ts    w trybie dev przekierowanie /api → http://localhost:7070
 └── src/
-    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla; SimulationViews: kwadrans i obiekt dla obu widoków
+    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla i zakresu dni; SimulationViews: kwadrans i obiekt dla obu widoków
     ├── simulationSession.ts  wspólna sesja: wynik doby, wybrany kwadrans, formularz, run() (reduktor + hook)
     ├── navigation.ts         widok z adresu (#/panel, #/osiedle, #/porownanie)
-    ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
+    ├── api.ts                getEstate(), getDays(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
+    ├── days.ts               kalendarz: zakres dni, siatka miesiąca, klawisze, daty po polsku, ciekawe dni
     ├── operatorSettings.ts   ustawienia operatora: lista awarii, limit eksportu, opis ustawień, awarie w kwadransach doby
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
     ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki, pasy awarii, linia limitu i wybranego kwadransa)
@@ -805,6 +818,7 @@ vpp-frontend/
     ├── components/
     │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, nakładka bez przebudowy, sprzątanie)
+    │   ├── DayPicker.tsx     wybór dnia: strzałki, ciekawe dni i kalendarz tylko z dostępnymi dniami
     │   ├── KpiCards.tsx      karty KPI
     │   └── OperatorControls.tsx  sterowanie i zdarzenia: tryb magazynu, limit eksportu, awarie
     ├── scene/
@@ -922,7 +936,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, formatowanie liczb, ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii, linia limitu i linia wybranego kwadransa na wykresach, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, formatowanie liczb, kalendarz (granice zakresu, siatka miesiąca, klawisze, ciekawe dni z danymi w repo), ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii, linia limitu i linia wybranego kwadransa na wykresach, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
@@ -935,6 +949,14 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   i strategia regułowa lub cenowa. Po otwarciu panel od razu liczy dzień 2025-06-21 (pogoda i ceny zapisane
   w repo, więc działa bez internetu). Gdy cen RCE dla wybranego dnia nie ma, nad wynikami pojawia się komunikat,
   że doba jest policzona na cenach syntetycznych, z powodem.
+- **Wybór dnia** (`DayPicker`, wspólny z porównaniem strategii): strzałki ‹ › zmieniają dzień o jeden, a kliknięcie
+  daty otwiera kalendarz. Można w nim wybrać tylko dni z prawdziwą pogodą i cenami, od 14.06.2024 do dziś
+  ([`GET /api/days`](#get-apidays)). Lista **Ciekawe dni** prowadzi do dób, na których dobrze widać działanie
+  osiedla; ich pogoda i ceny są w repo, więc działają bez internetu. Kalendarz obsługuje klawiaturę: strzałki
+  (dzień i tydzień), Home i End (początek i koniec tygodnia), Page Up i Page Down (miesiąc), Enter i Esc.
+
+  ![Kalendarz w panelu – lista ciekawych dni i czerwiec 2025](docs/img/kalendarz.png)
+
 - **Sterowanie i zdarzenia** – rozwijana sekcja formularza (`OperatorControls`); zmiany działają po kliknięciu **Symuluj**:
   - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj na wieczór (bez rozładowania do 17:00),
   - *limit eksportu* w kW: puste pole = bez limitu, `0` = zakaz eksportu,

@@ -1,4 +1,6 @@
-import type { ApiErrorBody, ApiProblem, ComparisonResponse, EstateConfig, SimulationRequest, SimulationResponse } from './types'
+import type {
+  ApiErrorBody, ApiProblem, ComparisonResponse, DayRange, EstateConfig, SimulationRequest, SimulationResponse,
+} from './types'
 
 /**
  * Błąd z API: kod HTTP, czytelny komunikat z pola "error" i problemy z zapytaniem (pole + opis).
@@ -27,6 +29,11 @@ export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 /** GET /api/estate – opis osiedla. */
 export function getEstate(fetchFn: Fetch = fetch): Promise<EstateConfig> {
   return request<EstateConfig>(fetchFn, '/api/estate')
+}
+
+/** GET /api/days – dni z prawdziwą pogodą i cenami, do wyboru w kalendarzu. */
+export function getDays(fetchFn: Fetch = fetch): Promise<DayRange> {
+  return request<DayRange>(fetchFn, '/api/days')
 }
 
 /** POST /api/simulate – jedna doba: wyniki wszystkich kroków i metryki. */

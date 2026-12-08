@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ApiError, getEstate } from './api'
+import { ApiError, getDays, getEstate } from './api'
 import { hashFor, VIEWS, viewFromHash, type View } from './navigation'
-import type { EstateConfig } from './types'
+import type { DayRange, EstateConfig } from './types'
 import { PanelView } from './views/PanelView'
 import { AssetReading } from './components/AssetReading'
 import { toChartSeries } from './chartData'
@@ -24,19 +24,24 @@ function useHashView(): View {
   return view
 }
 
-/** Opis osiedla wczytywany raz i wspólny dla obu widoków. */
-function useEstate(): { estate: EstateConfig | null; error: string | null } {
-  const [estate, setEstate] = useState<EstateConfig | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    getEstate()
-      .then(setEstate)
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : String(e)))
-  }, [])
-  return { estate, error }
+interface Setup {
+  estate: EstateConfig
+  days: DayRange
 }
 
-function SimulationViews({ estate, view }: { estate: EstateConfig; view: View }) {
+/** Opis osiedla i zakres dni: wczytywane raz i wspólne dla wszystkich widoków. */
+function useSetup(): { setup: Setup | null; error: string | null } {
+  const [setup, setSetup] = useState<Setup | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    Promise.all([getEstate(), getDays()])
+      .then(([estate, days]) => setSetup({ estate, days }))
+      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : String(e)))
+  }, [])
+  return { setup, error }
+}
+
+function SimulationViews({ estate, days, view }: Setup & { view: View }) {
   const session = useSimulationSession(view === 'panel')
   // Wynik porównania zostaje po przełączeniu zakładek; nie zmienia sesji panelu i makiety.
   const comparison = useComparison()
@@ -55,8 +60,8 @@ function SimulationViews({ estate, view }: { estate: EstateConfig; view: View })
         <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
       </div>
     </div>}
-    {view === 'panel' ? <PanelView estate={estate} session={session} series={series} />
-      : view === 'porownanie' ? <ComparisonView estate={estate} comparison={comparison} initial={session.request} />
+    {view === 'panel' ? <PanelView estate={estate} days={days} session={session} series={series} />
+      : view === 'porownanie' ? <ComparisonView estate={estate} days={days} comparison={comparison} initial={session.request} />
       : <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
           <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
             session={session} labels={series?.labels ?? []} />
@@ -70,12 +75,12 @@ function SimulationViews({ estate, view }: { estate: EstateConfig; view: View })
 
 export function App() {
   const view = useHashView()
-  const { estate, error } = useEstate()
+  const { setup, error } = useSetup()
 
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Symulator VPP{estate ? ` – ${estate.name}` : ''}</h1>
+        <h1>Symulator VPP{setup ? ` – ${setup.estate.name}` : ''}</h1>
         <nav>
           {VIEWS.map(({ view: v, label }) => (
             <a key={v} href={hashFor(v)} className={v === view ? 'active' : undefined}>
@@ -87,8 +92,8 @@ export function App() {
 
       <main>
         {error && <p className="error">Nie udało się wczytać osiedla: {error}</p>}
-        {!error && !estate && <p>Wczytywanie osiedla…</p>}
-        {estate && <SimulationViews estate={estate} view={view} />}
+        {!error && !setup && <p>Wczytywanie osiedla…</p>}
+        {setup && <SimulationViews {...setup} view={view} />}
       </main>
     </div>
   )

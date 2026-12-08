@@ -112,6 +112,11 @@ public class SimulationService {
         return estate;
     }
 
+    /** Dni z prawdziwą pogodą i cenami, do wyboru w kalendarzu strony. */
+    public DayRange availableDays() {
+        return DayRange.available(Clock.systemUTC(), estate.location().zone());
+    }
+
     /**
      * @throws InvalidRequestException                          błędne ustawienia operatora ({@link SettingsValidator}) –
      *                                                          sprawdzane, zanim pobierzemy pogodę i ceny

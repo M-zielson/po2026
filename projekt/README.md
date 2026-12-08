@@ -117,7 +117,13 @@ $$P_{\text{PV}} = \min\left(P_{\text{peak}}, P_{\text{raw}}\right)$$
 
 Moc zależy od prędkości wiatru $v$ na wysokości 80 m:
 
-$$P_{\text{wind}}(v) = \begin{cases} 0 & v \le v_{\text{in}} \ \text{lub}\ v \ge v_{\text{out}} \\ P_{\text{rated}} \cdot \dfrac{v^3 - v_{\text{in}}^3}{v_{\text{r}}^3 - v_{\text{in}}^3} & v_{\text{in}} < v < v_{\text{r}} \\ P_{\text{rated}} & v_{\text{r}} \le v < v_{\text{out}} \end{cases}$$
+```math
+P_{\text{wind}}(v) = \begin{cases}
+0 & v \le v_{\text{in}} \ \text{lub}\ v \ge v_{\text{out}} \\
+P_{\text{rated}} \cdot \dfrac{v^3 - v_{\text{in}}^3}{v_{\text{r}}^3 - v_{\text{in}}^3} & v_{\text{in}} < v < v_{\text{r}} \\
+P_{\text{rated}} & v_{\text{r}} \le v < v_{\text{out}}
+\end{cases}
+```
 
 Domyślne progi (`WindThresholds`):
 
@@ -162,8 +168,10 @@ przycięciu przez `Battery` z bilansu wynika moc na przyłączu:
 $$P_{\text{net}} = P_{\text{produkcja}} - P_{\text{zużycie}}, \qquad P_{\text{grid}} = P_{\text{bat}} - P_{\text{net}}$$
 
 - **Regułowa** (`RuleBasedStrategy`): nadwyżka ładuje magazyn, niedobór go rozładowuje
-  ($P_{\text{req}} = P_{\text{net}}$). Dopiero to, czego magazyn nie przyjmie albo nie odda, trafia do sieci
-  lub jest z niej kupowane.
+  z mocą ograniczoną do mocy znamionowej magazynu
+  ($P_{\text{req}} = \min(P_{\text{max}}, \max(-P_{\text{max}}, P_{\text{net}}))$).
+  Przy braku magazynu żądana moc wynosi 0. Dopiero to, czego magazyn nie przyjmie albo nie odda,
+  trafia do sieci lub jest z niej kupowane.
 - **Cenowa** (`PriceBasedStrategy`): poniżej dolnego progu ceny ładuje z pełną mocą, także z sieci;
   powyżej górnego rozładowuje z pełną mocą, także na sprzedaż. Między progami i na samych progach działa
   jak regułowa. Progi i wyniki: [Strategia cenowa](#m31--strategia-cenowa).

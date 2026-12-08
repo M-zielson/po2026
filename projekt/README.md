@@ -14,7 +14,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 | Kto | Zakres |
 |---|---|
 | **Michał Zieliński** | silnik symulacji (`vpp-engine`): panele, wiatrak, magazyn, odbiorcy, strategie, wykonanie ustawień operatora, pętla symulacji; makieta 3D: bryły, kamera, wybór obiektu |
-| **Michał Wnęk** | dane i aplikacja (`vpp-data`, `vpp-app`): pogoda z Open-Meteo, ceny RCE z PSE, wczytywanie osiedla, metryki, dziennik zdarzeń, porównanie strategii, eksport CSV, serwer HTTP; panel operatora; na makiecie: przepływ prądu, praca i awarie obiektów, dzień i noc, odtwarzanie doby |
+| **Michał Wnęk** | dane i aplikacja (`vpp-data`, `vpp-app`): pogoda z Open-Meteo, ceny RCE z PSE, wczytywanie osiedla, metryki, dziennik zdarzeń, porównanie strategii, eksport CSV, serwer HTTP; strona z ustawieniami, wynikiem i osią doby; na makiecie: przepływ prądu, praca i awarie obiektów, dzień i noc, odtwarzanie doby |
 | wspólnie | kontrakt `vpp-domain`, plik osiedla, diagramy UML, tryb konsolowy |
 
 ## Stan projektu
@@ -24,7 +24,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
 | [M1 Szkielet end-to-end](M1-implementation.md) | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ gotowe |
 | [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami, makieta 3D | ✅ gotowe |
-| [M3 Sterowanie i animacja](M3-implementation.md) | zmiana strategii, sterowanie magazynem, awarie, animowana scena | 🔄 funkcje gotowe, trwa przebudowa panelu; potem wspólny odbiór według scenariusza i tag `m3` |
+| [M3 Sterowanie i animacja](M3-implementation.md) | zmiana strategii, sterowanie magazynem, awarie, animowana scena | 🔄 funkcje gotowe, trwa przebudowa strony; potem wspólny odbiór według scenariusza i tag `m3` |
 | M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ po odbiorze M3 |
 
 Termin oddania: 27.01.2027.
@@ -50,7 +50,7 @@ kontrakt w `vpp-domain`.
 | `vpp-engine` | modele elementów osiedla, magazyn, strategie sterowania, awarie i limit eksportu, pętla symulacji | `vpp-domain` |
 | `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii (RCE z PSE, syntetyczne, CSV), wczytywanie osiedla, metryki, porównanie strategii, dziennik zdarzeń, eksport CSV | `vpp-domain` |
 | `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP (`WebServer`, Javalin) z API i stroną z `vpp-frontend` | wszystkie powyższe |
-| `vpp-frontend` | strona w przeglądarce: panel operatora, widok osiedla i porównanie strategii (Vite, React, TypeScript); budowana przez Mavena do jara | API z `vpp-app` |
+| `vpp-frontend` | strona w przeglądarce: widok doby (ustawienia, makieta 3D i oś doby) i porównanie strategii (Vite, React, TypeScript); budowana przez Mavena do jara | API z `vpp-app` |
 
 Kontrakt `vpp-domain` zmieniamy tylko osobnym Pull Requestem, który zatwierdzają obaj autorzy.
 
@@ -306,7 +306,7 @@ zaśmiecały repo. Nowy dzień demo dodaje się jawnie: `git add -f projekt/data
 `PseRcePriceProvider` z modułu `vpp-data` (pakiet `price`) pobiera **Rynkową Cenę Energii (RCE)**
 z publicznego [API raportów PSE](https://api.raporty.pse.pl) – bez klucza. To kolejna implementacja
 interfejsu `PriceProvider`, obok cen syntetycznych i pliku CSV, wymienna bez zmian w silniku.
-Ceny RCE są domyślnym źródłem cen w panelu, w API i w konsoli.
+Ceny RCE są domyślnym źródłem cen na stronie, w API i w konsoli.
 
 - **Zapytanie:** `GET https://api.raporty.pse.pl/api/rce-pln?$filter=business_date eq 'RRRR-MM-DD'` –
   jedna doba handlowa (czas polski), notowania co 15 minut. Odpowiedź może mieć kilka stron (`nextLink`).
@@ -332,8 +332,8 @@ katalog jest w `.gitignore` – nowy dzień dodaje się przez `git add -f projek
 
 **Zapas syntetyczny.** Brak cen – inaczej niż brak pogody – nie przerywa symulacji. Gdy RCE nie ma
 (dzień przed 2024-06-14, za dwa dni, brak internetu dla dnia spoza cache, błąd PSE), `SimulationService`
-liczy dobę na cenach syntetycznych z seeda, a w odpowiedzi zwraca `priceSource` z powodem. Panel pokazuje
-wtedy komunikat nad wynikami, a konsola wypisuje go w linii `Ceny:`. Kolejność: `--prices-csv` (plik),
+liczy dobę na cenach syntetycznych z seeda, a w odpowiedzi zwraca `priceSource` z powodem. Strona pokazuje
+wtedy komunikat pod wyborem cen, a konsola wypisuje go w linii `Ceny:`. Kolejność: `--prices-csv` (plik),
 potem wybrane źródło (`pse` albo `synthetic`).
 
 **Certyfikat TLS.** Serwer PSE ma certyfikat wystawiony przez *Certum Trusted Root CA*. Ten certyfikat
@@ -401,7 +401,7 @@ w którym zaszło – ten sam co `StepResult.time`.
 ## Metryki doby (KPI)
 
 Metryki całej doby liczy `MetricsCalculator` z modułu `vpp-data` (pakiet `metrics`) i zwraca je
-jako rekord `DayMetrics`. Z nich korzystają podsumowanie trybu konsolowego i karty KPI panelu.
+jako rekord `DayMetrics`. Z nich korzystają podsumowanie trybu konsolowego i wynik doby na stronie.
 Energia kroku to moc × długość kroku (15 min = 0,25 h); sumy liczymy po wszystkich krokach doby.
 
 | Metryka | Wzór | Jednostka |
@@ -498,7 +498,7 @@ Pogoda pochodzi z wybranego providera syntetycznego lub Open-Meteo z cache.
 
 ### M3.1 · Strategia cenowa
 
-W panelu wybierz strategię **cenowa**, a doba przeliczy się sama. W konsoli służy do tego
+W widoku „Doba” wybierz strategię **cenowa**, a doba przeliczy się sama. W konsoli służy do tego
 `--strategy PRICE_BASED`. Poniżej 0,50 PLN/kWh magazyn żąda ładowania mocą znamionową,
 powyżej 0,90 PLN/kWh żąda rozładowania. Pomiędzy progami i dokładnie na obu granicach
 obowiązuje strategia regułowa. Progi można przekazać do `EstateBuilder` jako `PriceThresholds`.
@@ -517,7 +517,7 @@ albo użyj [porównania strategii](#m32--porównanie-strategii), które robi to 
 
 ### M3.2 · Porównanie strategii
 
-Zakładka **Porównanie strategii** w panelu (`#/porownanie`), opcja `--compare` w konsoli i
+Zakładka **Porównanie strategii** na stronie (`#/porownanie`), opcja `--compare` w konsoli i
 [`POST /api/compare`](#post-apicompare) liczą ten sam dzień obiema strategiami. Pogodę i ceny serwer
 pobiera **raz** i podaje obu strategiom (`SimulationService.compare`), więc różnica wyników wynika tylko
 ze strategii – także dla bieżących dni, dla których prognoza Open-Meteo mogłaby się zmienić między pobraniami.
@@ -572,7 +572,7 @@ W zakładce porównania:
 - **magazyn obu strategii na tle ceny** – cenowa ładuje przy cenie poniżej progu i trzyma energię,
 - **dzienniki doby** obu strategii obok siebie.
 
-Wynik porównania zostaje po przełączeniu zakładek i nie zmienia doby pokazanej w panelu i na makiecie.
+Wynik porównania zostaje po przełączeniu zakładek i nie zmienia doby pokazanej w widoku „Doba”.
 
 ### Model poboru M1
 
@@ -618,7 +618,7 @@ Podział przeglądów: [M1 — podział prac](M1-implementation.md).
 
 ## Serwer i API
 
-Serwer HTTP (`WebServer`, Javalin 7) serwuje stronę panelu (pod `/`) i API dla panelu i sceny 3D.
+Serwer HTTP (`WebServer`, Javalin 7) serwuje stronę (pod `/`) i API dla niej.
 Liczy dokładnie to samo co tryb konsolowy – oba korzystają z `SimulationService`.
 Po uruchomieniu wystarczy otworzyć w przeglądarce `http://localhost:7070`.
 
@@ -759,7 +759,7 @@ Złe zapytanie dostaje `400` z listą `problems` – każdy problem ma ścieżk�
 ```
 
 Silnik obsługuje ręczne tryby magazynu, awarie i limit eksportu. Walidacja przed silnikiem
-nadal odrzuca niepoprawne ustawienia. Panel pokazuje każdy problem w osobnej linii
+nadal odrzuca niepoprawne ustawienia. Strona pokazuje każdy problem w osobnej linii
 pod komunikatem błędu (`ApiError.problems` w `api.ts`).
 
 ### Sterowanie silnikiem M3
@@ -789,13 +789,12 @@ Nieznany adres pod `/api` zwraca `404` z JSON-em, a nie stronę.
 
 ## Frontend
 
-Moduł `vpp-frontend`: **Vite + React + TypeScript**, trzy widoki z nawigacją przez adres z `#`
+Moduł `vpp-frontend`: **Vite + React + TypeScript**, dwa widoki z nawigacją przez adres z `#`
 (bez dodatkowej biblioteki – odświeżenie strony i „wstecz” działają):
 
 | Adres | Widok |
 |---|---|
-| `/#/panel` | panel operatora: wybór dnia, pogody, cen i strategii, sterowanie i awarie, 4 karty KPI, oś doby i dziennik (opis niżej) |
-| `/#/osiedle` | makieta 3D Three.js: bryły zasobów połączone kablami, przepływ prądu w wybranej chwili doby, odtwarzanie doby, wybór obiektu i jego moc teraz |
+| `/#/doba` | główny ekran: koszt i ustawienia doby, a obok makieta 3D z przepływem prądu nad osią doby (patrz [Widok Doba](#widok-doba)); otwierają go też dawne adresy `/#/panel` i `/#/osiedle` |
 | `/#/porownanie` | porównanie strategii na tej samej dobie: tabela różnic, koszt narastająco, magazyn na tle ceny (patrz [Porównanie strategii](#m32--porównanie-strategii)) |
 
 ```
@@ -804,11 +803,11 @@ vpp-frontend/
 ├── package.json      zależności z dokładnymi wersjami (+ package-lock.json)
 ├── vite.config.ts    w trybie dev przekierowanie /api → http://localhost:7070
 └── src/
-    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla i zakresu dni; SimulationViews: kwadrans i obiekt dla obu widoków
-    ├── simulationSession.ts  wspólna sesja: liczenie doby po każdej zmianie, wynik, wybrany kwadrans, formularz (reduktor + hook)
-    ├── dayChange.ts          różnica do doby z ustawieniami domyślnymi i jej przyczyna (zdania na kartach KPI)
+    ├── App.tsx               nagłówek, zakładki, wczytanie osiedla i zakresu dni; SimulationViews: stan, który zostaje po zmianie zakładki
+    ├── simulationSession.ts  sesja doby: liczenie po każdej zmianie, wynik, wybrany kwadrans, ustawienia, zegar odtwarzania (reduktor + hook)
+    ├── dayChange.ts          różnica do doby z ustawieniami domyślnymi i jej przyczyna (zdania pod kosztem)
     ├── testDays.ts           doby do testów sesji i różnic
-    ├── navigation.ts         widok z adresu (#/panel, #/osiedle, #/porownanie)
+    ├── navigation.ts         widok z adresu (#/doba, #/porownanie)
     ├── api.ts                getEstate(), getDays(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
@@ -817,24 +816,27 @@ vpp-frontend/
     ├── palette.ts            wszystkie kolory strony, wykresów i makiety; jasny i ciemny motyw jako zmienne CSS
     ├── chartData.ts          wynik symulacji → serie osi doby i wykresów (czas lokalny, import/eksport z gridKw)
     ├── dayAxis.ts            oś doby: skale, kształty linii, godziny, kwadrans pod myszą, palcem i klawiszem, kropki zdarzeń
+    ├── assetReading.ts       co robi wybrany obiekt w kwadransie: moc, kierunek pracy magazynu, wiatr
     ├── chartOptions.ts       konfiguracja wykresów ECharts w porównaniu strategii (osie, dymki, legenda)
-    ├── useMediaQuery.ts      warunek CSS @media w React: ciemny motyw, wąski ekran
+    ├── useMediaQuery.ts      warunek CSS @media w React: ciemny motyw, wąskie i niskie okno
     ├── components/
-    │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
+    │   ├── AssetBar.tsx      pasek pod makietą: wybór obiektu, jego moc i stan w wybranym kwadransie
+    │   ├── AssetTable.tsx    dane techniczne wszystkich obiektów (rozwijane)
     │   ├── CalculationError.tsx  błąd obliczeń: powód, czego dotyczy wynik na ekranie, „Spróbuj ponownie”
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
     │   ├── CsvButton.tsx     pobieranie doby jako CSV
-    │   ├── DataSources.tsx   pogoda i ceny: prawdziwe albo syntetyczne (panel i porównanie)
+    │   ├── DataSources.tsx   pogoda i ceny: prawdziwe albo syntetyczne (doba i porównanie)
     │   ├── DayAxis.tsx       oś doby w SVG: moc, sieć, magazyn, cena, awarie i zdarzenia, wartości wybranej chwili
     │   ├── DayPicker.tsx     wybór dnia: strzałki, ciekawe dni i kalendarz tylko z dostępnymi dniami
+    │   ├── DaySummary.tsx    wynik doby: koszt, KPI, różnica do ustawień domyślnych i jej przyczyna
     │   ├── EventDot.tsx      kolorowa kropka zdarzenia na osi i w dzienniku
     │   ├── EventLog.tsx      pełny dziennik doby pod osią
-    │   ├── KpiCards.tsx      karty KPI z różnicą do ustawień domyślnych
     │   ├── OperatorControls.tsx  sterowanie i zdarzenia: tryb magazynu, limit eksportu, awarie
     │   └── Switch.tsx        przełącznik: jedna z kilku opcji, wszystkie widoczne naraz
     ├── scene/
-    │   ├── EstateScene.tsx   płótno makiety, przyciski kamery, legenda kolorów
+    │   ├── EstateScene.tsx   makieta w wybranej chwili doby, przyciski kamery, legenda kolorów (ładowana leniwie z Three.js)
     │   ├── renderer.ts       scena Three.js: światło, kamera, wybór myszą, pętla klatek z poświatą (bloom)
+    │   ├── camera.ts         widok początkowy: najbliższy kadr, w którym mieści się całe osiedle
     │   ├── layout.ts         wymiary brył i granice osiedla
     │   ├── models.ts         bryły budynków, wiatraka, magazynu i przyłącza; nazwane części (okna, panele, łopaty…)
     │   ├── sky.ts            pozycja słońca z czasu i położenia, kolor nieba i światło (dzień, zmierzch, noc)
@@ -843,56 +845,52 @@ vpp-frontend/
     │   ├── network.ts        trasa kabli: magistrala i odgałęzienie do każdego obiektu
     │   ├── flows.ts          moc, kierunek i kolor prądu w każdym kablu w danym kroku doby
     │   ├── energyLayer.ts    świecące kable i płynące punkty (Three.js)
-    │   ├── timeline.ts       kolejny krok, zakres, prędkości odtwarzania
-    │   ├── PlayControls.tsx  ▶/❚❚ i prędkość: wspólne dla osi doby i paska czasu
-    │   └── TimeBar.tsx       pasek czasu pod makietą: suwak, stan osiedla w tej chwili
+    │   └── timeline.ts       kolejny krok i prędkości odtwarzania
     └── views/
-        ├── PanelView.tsx     panel operatora
-        └── EstateView.tsx    makieta (ładowana leniwie), wybór obiektu, parametry i moc teraz
+        ├── DayView.tsx       widok doby: wynik i ustawienia obok makiety i osi
+        └── ComparisonView.tsx  porównanie strategii (ładowane leniwie z ECharts)
 ```
 
 ### Makieta osiedla (M2.7)
 
-Otwórz `/#/osiedle` po uruchomieniu `java -jar vpp-app/target/vpp-app.jar --serve`.
-Widok korzysta z konfiguracji pobranej przez `App` z `GET /api/estate` i działa od razu
+Makieta jest na głównym ekranie (`/#/doba`) po uruchomieniu `java -jar vpp-app/target/vpp-app.jar --serve`.
+Korzysta z konfiguracji pobranej przez `App` z `GET /api/estate` i działa od razu
 po jej wczytaniu. Każdy model ma `assetId` równy `id` zasobu oraz pozycję
 `(x, 0, z)` w układzie Three.js. Dodatnia oś x wskazuje wschód, z wskazuje południe.
 Wymiary brył są umownymi parametrami makiety. Panele pojawiają się na dachach
 budynków z dodatnim `pvPeakKw`.
 
-Przeciągnięcie obraca kamerę, kółko lub przyciski +/− przybliżają widok.
-Przycisk „Widok początkowy” kadruje całe osiedle. Kliknięcie bryły zaznacza obiekt
-złotą ramką i wyświetla parametry. Listę wyboru i katalog obiektów można obsługiwać
-klawiaturą. Układ dopasowuje się do szerokości ekranu. Rozmiar sceny, światło i kadr
-wynikają z granic obiektów, również dla osiedla przesuniętego względem początku osi.
+Przeciągnięcie obraca kamerę, a przybliżają ją przyciski +/− i kółko myszy z klawiszem Ctrl lub ⌘
+(także gest dwoma palcami na gładziku). Samo kółko przewija stronę. Na ekranie dotykowym palec w poziomie
+obraca makietę, w pionie przewija stronę, a dwa palce przybliżają.
+Przycisk „Widok początkowy” kadruje całe osiedle: `camera.ts` liczy z rogów brył najbliższe położenie kamery,
+z którego widać wszystkie, więc osiedle wypełnia zarówno szeroką i niską makietę na laptopie, jak i wąską na telefonie.
+Kliknięcie bryły zaznacza obiekt złotą ramką, a pasek pod makietą pokazuje jego moc i stan. Ten sam wybór daje lista
+w pasku i rozwijana tabela **Obiekty osiedla** z danymi technicznymi; obie działają z klawiatury. Światło i kadr
+wynikają z położenia obiektów, również dla osiedla przesuniętego względem początku osi.
 
 Three.js 0.187.0 oraz jego typy TypeScript dodano po uzgodnieniu zależności.
-Wymagana jest obsługa WebGL w przeglądarce. Błąd inicjalizacji pokazuje komunikat,
-a parametry pozostają dostępne przez listę. Przy opuszczeniu widoku zwalniane są
+Makieta wymaga obsługi WebGL w przeglądarce. Bez niej (albo gdy plik makiety się nie wczyta) w jej miejscu jest
+komunikat, a koszt, ustawienia, oś doby i odczyt obiektu działają dalej. Przy opuszczeniu widoku zwalniane są
 geometrie, materiały, cienie, kontroler, poświata i renderer.
 
 ### Przepływ prądu na makiecie
 
-![Widok osiedla – przepływ prądu w południe 2025-06-21](docs/img/widok-osiedla.png)
+![Makieta – przepływ prądu w południe 2025-06-21](docs/img/widok-osiedla.png)
 
-![Widok osiedla – ten sam dzień o 21:15: zapalone okna, import z sieci, pusty magazyn](docs/img/widok-osiedla-wieczor.png)
+![Makieta – ten sam dzień o 21:15: zapalone okna, import z sieci, pusty magazyn](docs/img/widok-osiedla-wieczor.png)
 
-Makieta pokazuje ten sam wynik doby, kwadrans i obiekt co panel operatora (wspólna sesja
-z `simulationSession.ts`, więc zmiana dnia w panelu od razu zmienia makietę, a pasek czasu
-zmienia kwadrans także na osi doby w panelu). Doba liczy się sama także po bezpośrednim otwarciu `#/osiedle`.
-Scena jest ciemna („dyspozytornia”), żeby świecące kable
+Makieta pokazuje ten sam wynik doby i kwadrans co oś pod nią (wspólna sesja z `simulationSession.ts`),
+więc każda zmiana ustawień i czasu od razu ją zmienia. Scena jest ciemna („dyspozytornia”), żeby świecące kable
 były dobrze widoczne.
 
-Oś doby w panelu i pasek czasu pod makietą mają wspólny zegar i pozwalają odtwarzać wynik z prędkością
-1, 4 albo 16 kroków na sekundę. Przełączenie między tymi widokami zachowuje odtwarzanie i prędkość.
+Przycisk ▶ na osi doby odtwarza wynik z prędkością 1, 4 albo 16 kroków na sekundę.
 Ręczny wybór kwadransa (także przez kliknięcie zdarzenia) i zmiana ustawień włączają pauzę.
 Po przeliczeniu doby zostaje wybrana godzina, więc od razu widać, co zmiana zrobiła w tej samej chwili.
 Liczy się czas lokalny, a nie numer kwadransa: 12:00 to 12:00 także w dni zmiany czasu, a gdy wybranej
 godziny nie ma (02:00–03:00 dnia 30.03.2025), zegar staje na najbliższej następnej.
 Po błędzie obliczeń poprzedni wynik pozostaje dostępny w pauzie. Po ostatnim kroku zegar
 wraca na początek doby, również w dniach z 92 lub 100 kwadransami.
-Pasek jest przyklejony do dołu okna, więc przycisk ▶ i godzina są widoczne obok makiety.
-W oknie niższym niż 480 px (telefon poziomo) stoi na końcu strony, żeby nie zasłaniać treści.
 
 - **Kable.** Wszystkie obiekty łączy magistrala biegnąca najszerszą „ulicą” osiedla. Do każdego
   obiektu prowadzi odgałęzienie pod kątem prostym, które omija inne budynki (domy z drugiego
@@ -917,27 +915,25 @@ W oknie niższym niż 480 px (telefon poziomo) stoi na końcu strony, żeby nie 
     w tej dobie. Każde okno ma stałą „kolejność zapalania” (skrót z id i numeru okna), więc
     przy odtwarzaniu okna nie migają;
   - w czasie awarii na czerwono świecą panele budynku (okna działają dalej, bo zużycie zostaje), łopaty
-    wiatraka albo bryła magazynu. Inspektor pokazuje wtedy stan, np. „awaria paneli 10:00–14:00”, więc
-    zepsuty wiatrak różni się od stojącego z braku wiatru. Poza awarią stan to „sprawny” – wiersz jest
-    w inspektorze przez całą dobę, żeby makieta nie zmieniała wysokości podczas odtwarzania.
+    wiatraka albo bryła magazynu. Pasek pod makietą pokazuje wtedy stan, np. „awaria paneli 10:00–14:00”, więc
+    zepsuty wiatrak różni się od stojącego z braku wiatru. Poza awarią stan to „sprawny”.
     Awarie pochodzą z wyniku doby, nie z formularza.
 
-![Widok osiedla – awaria paneli Bloku 1 w południe 2025-06-21](docs/img/widok-osiedla-awaria.png)
+![Makieta – awaria paneli Bloku 1 w południe 2025-06-21](docs/img/widok-osiedla-awaria.png)
 
 - **Dzień i noc.** `sky.ts` liczy wysokość i azymut słońca z czasu kroku i położenia osiedla
   z `estate.json` (uproszczony algorytm NOAA; test: w przesilenie letnie słońce w Krakowie
   góruje na ok. 63,4°). Słońce wędruje po niebie i przesuwa cienie, niebo przechodzi
   z granatu dnia przez fioletowy zmierzch do nocy, a nocą makietę oświetla słaby „księżyc”.
   Styl „dyspozytorni” zostaje: także w dzień niebo jest ciemne, żeby kable było widać.
-- **Pasek czasu** pod makietą: ▶/❚❚, suwak przez kroki doby, prędkość 1×, 4× lub 16× (kroków
-  na sekundę), a obok produkcja, zużycie, magazyn i sieć w tej chwili. Inspektor pokazuje
-  moc wybranego obiektu w tej chwili (panele, zużycie, bilans; magazyn: ładowanie
-  i stan naładowania; wiatrak: wiatr na 80 m).
+- **Wybrany obiekt** ma w pasku pod makietą odczyt z tej samej chwili (`assetReading.ts`): budynek – panele i zużycie,
+  magazyn – ładowanie albo rozładowanie i energię, wiatrak – produkcję i wiatr na 80 m, przyłącze – import albo eksport.
+- **Legenda** kolorów jest zwinięta, żeby nie zasłaniała osiedla.
 - **Wydajność.** Punkty są instancjami jednej siatki (`InstancedMesh`), poświata to
   `UnrealBloomPass` z progiem, więc świecą tylko kable, punkty, panele, okna i słupek magazynu.
   Warstwa obiektów nie tworzy własnych zasobów GPU – zmienia materiały brył. Pętla klatek staje,
-  gdy karta jest ukryta. Kod makiety (z Three.js) ładuje się dopiero po wejściu
-  na `#/osiedle` (`React.lazy`), więc panel otwiera się szybciej.
+  gdy karta jest ukryta albo makieta jest przewinięta poza ekran. Kod makiety (z Three.js) ładuje się osobno (`React.lazy`),
+  więc koszt, ustawienia i oś nie czekają na niego.
 
 **Budowanie.** `mvn verify` w module `vpp-frontend` pobiera Node (do `vpp-frontend/node/`), uruchamia
 `npm ci`, `npm run build` (sprawdzenie typów TypeScript i budowa do `dist/`) oraz testy. Zbudowana
@@ -950,18 +946,22 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, kontrast kolorów w obu motywach, formatowanie liczb, kalendarz (granice zakresu, siatka miesiąca, klawisze, ciekawe dni z danymi w repo), ustawienia operatora (awarie, limit eksportu, opis), liczenie na żywo (szybkie zmiany, spóźniona odpowiedź, błędy, godzina po przeliczeniu), różnica do doby domyślnej i jej przyczyna, kwadranse awarii (granice, koniec doby, dni zmiany czasu), wiersze awarii, oś doby (skale, kształty, godziny w dni zmiany czasu, klawisze, gesty palcem, kropki zdarzeń), nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, kadr widoku początkowego, odczyt obiektu, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, kontrast kolorów w obu motywach, formatowanie liczb, kalendarz (granice zakresu, siatka miesiąca, klawisze, ciekawe dni z danymi w repo), ustawienia operatora (awarie, limit eksportu, opis), liczenie na żywo (szybkie zmiany, spóźniona odpowiedź, błędy, godzina po przeliczeniu), różnica do doby domyślnej i jej przyczyna, kwadranse awarii (granice, koniec doby, dni zmiany czasu), wiersze awarii, oś doby (skale, kształty, godziny w dni zmiany czasu, klawisze, gesty palcem, kropki zdarzeń), nawigacja, klient API
 z udawanym `fetch` oraz dane osi i wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
 
-### Panel operatora
+### Widok Doba
 
-![Panel operatora – doba 2025-06-21 z awarią paneli Bloku 1, awarią magazynu i limitem eksportu 100 kW](docs/img/panel-operatora.png)
+![Widok Doba – 2025-06-21 z awarią paneli Bloku 1 i limitem eksportu 100 kW, godzina 12:00](docs/img/widok-doba.png)
 
-- **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna), ceny (rynkowe RCE z PSE albo syntetyczne)
+- **Jeden ekran.** Po lewej są wynik i ustawienia, po prawej makieta, a pod nią oś doby, więc skutek zmiany widać od razu
+  w koszcie, na makiecie i na osi. Wysokość makiety zależy od okna: przy domyślnych ustawieniach całość mieści się
+  na ekranie 1440 × 900, a w niższym oknie oś ma niższe wykresy. Gdy okno jest za niskie albo awarii jest dużo, strona się przewija.
+  W oknie węższym niż 1000 px wszystko stoi w jednej kolumnie: wynik, makieta, oś, ustawienia.
+- **Ustawienia:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna), ceny (rynkowe RCE z PSE albo syntetyczne)
   i strategia regułowa lub cenowa, z jednym zdaniem o tym, co robi. Opcje są przełącznikami (`Switch`), więc widać
-  je wszystkie naraz; z klawiatury zmieniają je strzałki. Gdy cen RCE dla wybranego dnia nie ma, nad wynikami pojawia się komunikat,
+  je wszystkie naraz; z klawiatury zmieniają je strzałki. Gdy cen RCE dla wybranego dnia nie ma, pod wyborem cen pojawia się komunikat,
   że doba jest policzona na cenach syntetycznych, z powodem.
 - **Wynik na żywo.** Nie ma przycisku liczenia: po otwarciu strony liczy się dzień 2025-06-21 (pogoda i ceny zapisane
   w repo, więc działa bez internetu), a potem doba przelicza się po każdej zmianie. Zapytanie wychodzi 200 ms
@@ -974,9 +974,9 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   osiedla; ich pogoda i ceny są w repo, więc działają bez internetu. Kalendarz obsługuje klawiaturę: strzałki
   (dzień i tydzień), Home i End (początek i koniec tygodnia), Page Up i Page Down (miesiąc), Enter i Esc.
 
-  ![Kalendarz w panelu – lista ciekawych dni i czerwiec 2025](docs/img/kalendarz.png)
+  ![Kalendarz – lista ciekawych dni i czerwiec 2025](docs/img/kalendarz.png)
 
-- **Sterowanie i zdarzenia** – rozwijana sekcja formularza (`OperatorControls`):
+- **Sterowanie i zdarzenia** (`OperatorControls`):
   - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj do 17:00 (do tej godziny bez rozładowania),
   - *limit eksportu*: suwak co 10 kW od zakazu eksportu (0) do „bez limitu” na prawym końcu. Koniec wypada
     przy łącznej mocy paneli i wiatraka (230 kW), bo wyższy limit niczego by nie ograniczał,
@@ -984,20 +984,21 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
     kwadransach od–do albo do końca doby; może być ich kilka. **Dodaj awarię** proponuje panele pierwszego
     budynku w godzinach 10:00–14:00, bo w słoneczny dzień skutek widać od razu (wiatrak bez wiatru i tak stoi).
 
-  Ustawienia inne niż domyślne widać w nagłówku sekcji, także zwiniętej. Nachodzące na siebie awarie jednego elementu odrzuca serwer
-  (patrz [Walidacja zapytania](#walidacja-zapytania)). Porównanie strategii przejmuje z panelu awarie i limit,
+  **Wyczyść** przywraca automat i usuwa limit oraz awarie; dnia, źródeł danych i strategii nie zmienia. Nachodzące na siebie awarie jednego elementu odrzuca serwer
+  (patrz [Walidacja zapytania](#walidacja-zapytania)). Porównanie strategii przejmuje stąd awarie i limit,
   ale nie tryb magazynu, bo zastąpiłby decyzje obu strategii.
   Silnik obsługuje te ustawienia. Awaria baterii ma pierwszeństwo przed ręcznym ładowaniem;
   limit eksportu zachowuje bilans przez redukcję produkcji, gdy magazyn nie przyjmie nadwyżki.
-- **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
-  pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
-- **Co dała zmiana ustawień.** Karty porównują dobę z tą samą dobą przy ustawieniach domyślnych (strategia regułowa,
-  automat, bez awarii i limitu), np. „5,40 zł taniej niż przy ustawieniach domyślnych”. Dobę domyślną panel dolicza
-  po głównym wyniku i tylko wtedy, gdy jeszcze jej nie ma dla tej samej pogody i cen. Zdanie pod kartami podaje
+- **Wynik doby** (`DaySummary`): cztery KPI z planu projektu, czyli koszt dnia, import, eksport i samowystarczalność,
+  a po rozwinięciu **Więcej o tej dobie** pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
+- **Co dała zmiana ustawień.** Wynik jest porównany z tą samą dobą przy ustawieniach domyślnych (strategia regułowa,
+  automat, bez awarii i limitu), np. „5,40 zł taniej niż przy ustawieniach domyślnych”. Dobę domyślną strona dolicza
+  po głównym wyniku i tylko wtedy, gdy jeszcze jej nie ma dla tej samej pogody i cen. Zdanie pod wynikiem podaje
   przyczynę (`dayChange.ts`), np. „Taniej, bo gdy cena jest ujemna i za oddany prąd się dopłaca, osiedle oddaje go
   o 113,0 kWh mniej”. Koszt dnia to koszt importu minus przychód z eksportu, więc zdanie pojawia się tylko, gdy
   za co najmniej 80% zmian odpowiada jedna z tych części. Osobne zdanie mówi, ile energii więcej lub mniej zostaje
   w magazynie na koniec doby: przy „ładuj teraz” doba jest droższa także dlatego, że magazyn kończy ją pełny.
+  Miejsce na te zdania jest zawsze, więc suwak pod nimi nie ucieka spod kursora.
 
 - **Oś doby** (`DayAxis`): cały dzień na jednym rysunku ze wspólną osią czasu, więc widać, co dzieje się jednocześnie,
   np. że magazyn jest pełny, gdy cena spada poniżej zera. Wiersze:
@@ -1014,21 +1015,20 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 - **Skala mocy** obejmuje też dobę z ustawieniami domyślnymi. Dzięki temu po awarii albo limicie widać,
   że krzywa spada, a nie że skala dopasowała się do mniejszych wartości.
 - Oś jest rysowana w SVG w czasie lokalnym osiedla, także w dni z 92 i 100 kwadransami. Podczas odtwarzania zmieniają się
-  tylko pionowa linia i liczby. ECharts wczytuje się dopiero z porównaniem strategii, więc panel otwiera się bez niego.
+  tylko pionowa linia i liczby. ECharts wczytuje się dopiero z porównaniem strategii, więc widok doby otwiera się bez niego.
 
-![Oś doby z rozwiniętym dziennikiem – zaznaczone zdarzenie 19:30](docs/img/dziennik-doby.png)
+![Rozwinięty dziennik doby – zaznaczone zdarzenie 19:30](docs/img/dziennik-doby.png)
 
 - **Dziennik doby** pod osią (rozwijany): wszystkie zdarzenia z godziną i kropką w kolorze energii, której dotyczą.
   Pełna kropka i sam obrys odróżniają dwa zdarzenia tej samej energii, np. magazyn pełny i rozładowany. Kliknięcie
-  zdarzenia przenosi panel (i makietę) do jego kwadransa.
+  zdarzenia przenosi oś i makietę do jego kwadransa.
 - **Pobierz CSV** zapisuje wyniki wszystkich kwadransów z dziennikiem w jednym pliku – dla doby, która jest na ekranie,
   także po błędzie obliczeń. Są tam też dane, których nie ma na osi, np. promieniowanie i temperatura.
 - Zakładka **Porównanie strategii** liczy ten sam dzień obiema strategiami – patrz
   [Porównanie strategii](#m32--porównanie-strategii).
-- Wybierz kwadrans i obiekt, aby odczytać jego produkcję i pobór. Panel i makieta zachowują
-  ten sam wynik, czas i obiekt przy przełączaniu zakładek, a po przeliczeniu doby
-  zostaje wybrana godzina. Odświeżenie strony rozpoczyna nową sesję.
-- Pod osią jest podpis źródła cen, np. „rynkowe RCE (PSE) – cena hurtowa…”.
+- Ustawienia, wynik, kwadrans i wybrany obiekt zostają po przejściu do porównania i z powrotem.
+  Odświeżenie strony rozpoczyna nową sesję.
+- Na dole strony jest podpis źródła cen, np. „rynkowe RCE (PSE) – cena hurtowa…”.
 - **Kolory** znaczą to samo na osi doby, na wykresach i w dzienniku (`palette.ts`): żółty – produkcja, grafitowy – zużycie
   (w ciemnym motywie jasny), pomarańczowy – pobór z sieci, zielony – oddawanie do sieci, fioletowy – magazyn.
   Czerwony jest tylko dla awarii i błędów. Odcienie są dobrane tak, żeby rozróżniały je też osoby z daltonizmem.
@@ -1054,7 +1054,7 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem; walidacja JSON i ustawień operatora, kody błędów |
 | [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
 | [`02-sekwencja-porownanie-strategii.puml`](uml/02-sekwencja-porownanie-strategii.puml) | porównanie strategii: pogoda i ceny pobrane raz, dwie doby, różnice i koszt z korektą o magazyn |
-| [`02-sekwencja-ustawienia-operatora.puml`](uml/02-sekwencja-ustawienia-operatora.puml) | sterowanie w panelu: tryb magazynu, awarie i limit eksportu od formularza do wyniku, liczenie na żywo, różnica do doby domyślnej, awarie i limit na osi doby, błędy, przejęcie ustawień przez porównanie |
+| [`02-sekwencja-ustawienia-operatora.puml`](uml/02-sekwencja-ustawienia-operatora.puml) | sterowanie w widoku doby: tryb magazynu, awarie i limit eksportu od formularza do wyniku, liczenie na żywo, różnica do doby domyślnej, awarie i limit na osi doby, błędy, przejęcie ustawień przez porównanie |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
 | [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn) i ich awarie, słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | wybrana strategia w silniku: `ExportLimit` → `ManualOverride` → strategia regułowa lub cenowa, redukcja produkcji przy limicie |

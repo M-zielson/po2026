@@ -4,7 +4,7 @@ import type { ComparisonResponse, SimulationRequest } from './types'
 
 /**
  * Stan zakładki „Porównanie strategii”: ostatni wynik, ładowanie i błąd. Trzyma go App, więc wynik
- * zostaje po przełączeniu zakładek. Nie zmienia wspólnej sesji panelu i makiety.
+ * zostaje po przełączeniu zakładek. Nie zmienia sesji doby.
  */
 export function useComparison() {
   const [response, setResponse] = useState<ComparisonResponse | null>(null)

@@ -1,19 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ApiError, getDays, getEstate } from './api'
 import { hashFor, VIEWS, viewFromHash, type View } from './navigation'
 import type { DayRange, EstateConfig } from './types'
-import { PanelView } from './views/PanelView'
-import { AssetReading } from './components/AssetReading'
-import { toChartSeries } from './chartData'
+import { DayView } from './views/DayView'
 import { useComparison } from './comparisonSession'
 import { useSimulationSession } from './simulationSession'
-import { TimeBar } from './scene/TimeBar'
 
-// Widoki z dużymi bibliotekami (Three.js, ECharts) ładowane osobno: panel otwiera się bez nich.
-const EstateView = lazy(() => import('./views/EstateView').then((module) => ({ default: module.EstateView })))
+// Porównanie ma wykresy ECharts; wczytują się dopiero po jego otwarciu.
 const ComparisonView = lazy(() => import('./views/ComparisonView').then((module) => ({ default: module.ComparisonView })))
 
-/** Aktualny widok z adresu (#/panel, #/osiedle); zmienia się razem z adresem. */
+/** Aktualny widok z adresu (#/doba, #/porownanie); zmienia się razem z adresem. */
 function useHashView(): View {
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash))
   useEffect(() => {
@@ -42,32 +38,15 @@ function useSetup(): { setup: Setup | null; error: string | null } {
 }
 
 function SimulationViews({ estate, days, view }: Setup & { view: View }) {
+  // Stan żyje nad widokami: ustawienia, kwadrans, obiekt i wynik porównania zostają po przełączeniu zakładek.
   const session = useSimulationSession()
-  // Wynik porównania zostaje po przełączeniu zakładek; nie zmienia sesji panelu i makiety.
   const comparison = useComparison()
   const [assetId, selectAsset] = useState<string | null>(estate.assets[0]?.id ?? null)
-  const { response, index } = session
-  const series = useMemo(() => response && toChartSeries(response.result), [response])
-  const step = response?.result.steps[index]
-  return <>
-    {view === 'panel' && step && <div className="controls">
-      <div className="asset-reading">
-        <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
-      </div>
-    </div>}
-    {view === 'panel' ? <PanelView estate={estate} days={days} session={session} series={series} />
-      : view === 'porownanie' ? <Suspense fallback={<p>Wczytywanie porównania…</p>}>
-          <ComparisonView estate={estate} days={days} comparison={comparison} initial={session.request} />
-        </Suspense>
-      : <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
-          <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
-            session={session} labels={series?.labels ?? []} />
-        </Suspense>}
-    {view === 'osiedle' && response && series && <TimeBar
-      steps={response.result.steps} labels={series.labels} step={index} onStep={session.selectStep}
-      playing={session.playing} speed={session.speed} onPlay={session.togglePlayback}
-      onSpeed={session.setSpeed} loading={session.loading} />}
-  </>
+  return view === 'porownanie'
+    ? <Suspense fallback={<p>Wczytywanie porównania…</p>}>
+        <ComparisonView estate={estate} days={days} comparison={comparison} initial={session.request} />
+      </Suspense>
+    : <DayView estate={estate} days={days} session={session} assetId={assetId} onSelectAsset={selectAsset} />
 }
 
 export function App() {
@@ -87,7 +66,7 @@ export function App() {
         </nav>
       </header>
 
-      <main>
+      <main className={`view-${view}`}>
         {error && <p className="error">Nie udało się wczytać osiedla: {error}</p>}
         {!error && !setup && <p>Wczytywanie osiedla…</p>}
         {setup && <SimulationViews {...setup} view={view} />}

@@ -63,7 +63,7 @@ export interface DownloadedFile {
 
 /**
  * POST /api/simulate/csv – ta sama doba jako plik CSV: wyniki kwadransów i kolumna events z dziennikiem.
- * Serwer liczy dobę od nowa; przy tym samym zapytaniu wynik jest ten sam co w panelu.
+ * Serwer liczy dobę od nowa; przy tym samym zapytaniu wynik jest ten sam co na ekranie.
  */
 export async function downloadCsv(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<DownloadedFile> {
   const response = await send(fetchFn, '/api/simulate/csv', {

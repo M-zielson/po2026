@@ -6,50 +6,46 @@ actor Operator
 
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
-        component "SimulationViews\n(useSimulationSession: liczenie doby po każdej\nzmianie, wspólny wynik, kwadrans, zegar,\npauza i prędkość; assetId)" as Session
-        component "TimeBar\n(pasek czasu pod makietą,\nprzyklejony do dołu okna)" as Playback
-        component "DayAxis + dayAxis.ts\n(oś doby w SVG: moc, sieć, magazyn, cena,\nawarie i zdarzenia; wybór kwadransa)" as Axis
-        component "PlayControls\n(▶ i prędkość)" as Play
-        component "Panel operatora\n(#/panel: formularz, karty KPI,\noś doby, dziennik)" as Panel
+        component "SimulationViews\n(useSimulationSession: liczenie doby po każdej\nzmianie, wynik, kwadrans, zegar,\npauza i prędkość; assetId)" as Session
+        component "DayAxis + dayAxis.ts\n(oś doby w SVG: moc, sieć, magazyn, cena,\nawarie i zdarzenia; wybór kwadransa,\n▶ i prędkość)" as Axis
+        component "DayView\n(#/doba: ustawienia i wynik (DaySummary)\nobok makiety i osi doby; dziennik,\ntabela obiektów)" as Day
+        component "AssetBar + assetReading.ts\n(wybrany obiekt: moc i stan)" as Asset
         component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu; awarie\nw kwadransach doby)" as Controls
         component "dayChange.ts\n(różnica do doby z ustawieniami\ndomyślnymi i jej przyczyna)" as Change
         component "DayPicker + days.ts\n(strzałki, ciekawe dni, kalendarz\ntylko z dniami z /api/days)" as Days
         component "Switch + DataSources\n(przełączniki: strategia, magazyn,\npogoda, ceny)" as Switches
         component "palette.ts\n(wspólne kolory: motyw jasny\ni ciemny, makieta)" as Palette
-        component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz)" as Scene
         component "ComparisonView\n(#/porownanie, ładowany leniwie\nrazem z Apache ECharts: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
-        component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
+        component "EstateScene\n(ładowana leniwie z Three.js; renderer.ts,\ncamera.ts, models.ts, layout.ts)" as Models
         component "energyLayer.ts\n(świecące kable,\npłynące punkty)" as Energy
         component "assetLook.ts + assetLayer.ts\n(panele, okna, wirnik,\nsłupek magazynu, przyłącze,\nczerwone części przy awarii)" as Looks
         component "sky.ts\n(pozycja słońca NOAA,\nniebo dzień / zmierzch / noc)" as Sky
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
-        Session --> Panel : formularz, wynik, serie i kwadrans
-        Panel --> Axis : serie, doba domyślna, zdarzenia
+        Session --> Day : ustawienia, wynik, kwadrans i assetId
+        Day --> Axis : serie, doba domyślna, zdarzenia
         Axis --> Session : selectStep(), togglePlayback(), setSpeed()
         Axis --> Controls : outageLanes()
-        Axis --> Play
-        Playback --> Play
-        Panel --> Session : selectStep() z dziennika doby
-        Panel --> Controls : zapytanie sesji, setRequest()
+        Day --> Asset : obiekt, krok, awarie
+        Asset --> Controls : outageStatus()
+        Day --> Session : selectStep() z dziennika doby
+        Day --> Controls : zapytanie sesji, setRequest()
         Session --> Change : defaultDay(), sameConditions()
-        Panel --> Change : dayChange()
-        Panel --> Days : dzień, zakres dni
+        Day --> Change : dayChange()
+        Day --> Days : dzień, zakres dni
         Compare --> Days : dzień, zakres dni
-        Panel --> Switches
+        Day --> Switches
         Compare --> Switches
         Controls --> Switches
         Axis --> Palette : zmienne CSS
         Compare --> Palette : LIGHT / DARK
         Energy --> Palette : SCENE
         Looks --> Palette : SCENE
-        Session --> Compare : dzień, pogoda, ceny, awarie i limit\nz formularza (własny wynik – useComparison)
-        Session --> Scene : wynik, kwadrans i assetId
-        Session --> Playback : kroki, index, playing, speed
-        Playback --> Session : selectStep(), togglePlayback(), setSpeed()
-        Scene --> Flows : zasoby, StepResult
-        Scene --> Controls : failedAssets(), outageStatus()
-        Scene --> Models : estate, selectedId,\nsetMoment(krok, przepływy,\nskale, zepsute obiekty)
+        Session --> Compare : dzień, pogoda, ceny, awarie i limit\nz ustawień doby (własny wynik – useComparison)
+        Day --> Models : estate, assetId,\nwynik i kwadrans
+        Models --> Day : onSelect(assetId)
+        Models --> Flows : zasoby, StepResult
+        Models --> Controls : failedAssets()
         Models --> Energy : setFlows(), animate(dt)
         Models --> Sky : czas kroku, położenie osiedla
         Models --> Looks : StepResult, jasność dnia;\napply(), animate(dt)
@@ -82,13 +78,12 @@ folder "projekt/data" {
 cloud "Open-Meteo\n(Forecast / Historical API)" as OpenMeteo
 cloud "PSE\n(API raportów: RCE)" as Pse
 
-Operator --> Panel
+Operator --> Day
 Operator --> Compare
-Operator --> Scene
 Operator --> Cli : wiersz poleceń
 Front --> Http : GET /api/estate,\nGET /api/days
 Session --> Http : POST /api/simulate (JSON)
-Panel --> Http : POST /api/simulate/csv\n(Pobierz CSV)
+Day --> Http : POST /api/simulate/csv\n(Pobierz CSV)
 Compare --> Http : POST /api/compare
 Front ..> Http : GET / (strona)
 Http - Web

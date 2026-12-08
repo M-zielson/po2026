@@ -12,7 +12,7 @@ export function EventLog({ rows, index, onSelect }: {
 }) {
   if (rows.length === 0) return null
   return (
-    <details className="event-log">
+    <details className="fold">
       <summary>Dziennik doby <span className="muted">wszystkie zdarzenia: {rows.length}</span></summary>
       <ol className="event-list">
         {rows.map(({ event, index: stepIndex, label }, i) => (

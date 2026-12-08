@@ -119,7 +119,7 @@ function toCalculationError(e: unknown): CalculationError {
 }
 
 /**
- * Wspólna sesja panelu i makiety. Doba liczy się sama: po otwarciu strony i po każdej zmianie ustawień.
+ * Sesja doby, wspólna dla ustawień, makiety i osi. Doba liczy się sama: po otwarciu strony i po każdej zmianie ustawień.
  * Nowa zmiana przerywa poprzednie obliczenie, więc na ekranie zawsze zostaje wynik ostatniej.
  */
 export function useSimulationSession() {

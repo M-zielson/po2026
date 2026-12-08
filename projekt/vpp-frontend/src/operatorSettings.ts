@@ -3,7 +3,7 @@ import { formatKw } from './format'
 import type { AssetConfig, AssetOutage, AssetType, BatteryMode, SimulationRequest } from './types'
 
 /**
- * Ustawienia operatora w formularzu panelu: tryb magazynu, awarie i limit eksportu.
+ * Ustawienia operatora w widoku „Doba”: tryb magazynu, awarie i limit eksportu.
  * Czyste funkcje na zapytaniu – formularz nie ma osobnego stanu. Zasady zależne od osiedla
  * (np. nakładanie się awarii) sprawdza serwer (SettingsValidator), tu ich nie powtarzamy.
  */
@@ -113,7 +113,7 @@ export function clearSettings(request: SimulationRequest): SimulationRequest {
 }
 
 /**
- * Zapytanie porównania strategii na podstawie formularza panelu: dzień, pogoda, ceny, awarie i limit eksportu.
+ * Zapytanie porównania strategii na podstawie ustawień doby: dzień, pogoda, ceny, awarie i limit eksportu.
  * Ręczny tryb magazynu pomijamy – zastępuje decyzje strategii, więc zacierałby różnicę między nimi.
  */
 export function comparisonRequest({ date, weather, prices, outages, exportLimitKw }: SimulationRequest): SimulationRequest {

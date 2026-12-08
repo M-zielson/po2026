@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { EstateConfig, StepResult } from '../types'
 import { createAssetLayer } from './assetLayer'
 import { assetLooks } from './assetLook'
+import { fitView } from './camera'
 import { createEnergyLayer } from './energyLayer'
 import type { CableFlow } from './flows'
 import { estateBounds } from './layout'
@@ -17,7 +18,10 @@ import { DEFAULT_SUN, skyLook, sunDirection, sunPosition, type SunPosition } fro
 /** Styl „dyspozytorni”: ciemne tło, na którym świecące kable i punkty są dobrze widoczne. */
 const NIGHT = { sky: 0x0b1220, ground: 0x152030, grid: 0x24344d, gridCenter: 0x2f4566 }
 
-/** Wybrana chwila doby: wynik kroku i to, co z niego policzyła EstateView. */
+/** Kierunek od osiedla do kamery w widoku początkowym: z południa, więc długa oś osiedla leży wzdłuż szerokiej makiety. */
+const VIEW_DIRECTION = new THREE.Vector3(0.5, 0.85, 1.25).normalize()
+
+/** Wybrana chwila doby: wynik kroku i to, co z niego policzyła EstateScene. */
 export interface SceneMoment {
   step: StepResult
   /** Przepływy prądu w kablach w tym kroku. */
@@ -49,7 +53,7 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   const canvas = renderer.domElement
-  canvas.setAttribute('aria-label', 'Makieta osiedla. Obrót przeciągnięciem, przybliżenie kółkiem myszy.')
+  canvas.setAttribute('aria-label', 'Makieta osiedla. Obrót przeciągnięciem, przybliżenie przyciskami albo kółkiem myszy z klawiszem Ctrl.')
   canvas.setAttribute('role', 'img')
   host.appendChild(canvas)
 
@@ -57,9 +61,22 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   scene.background = new THREE.Color(NIGHT.sky)
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 10000)
   const controls = new OrbitControls(camera, canvas)
-  controls.maxPolarAngle = Math.PI / 2 - 0.08
+  // Makieta leży na przewijanej stronie: palec w pionie i samo kółko przewijają stronę, a makietę obraca palec
+  // w poziomie i przybliżają dwa palce albo kółko z Ctrl (przeglądarka zgłasza tak też gest na gładziku) lub ⌘.
+  canvas.style.touchAction = 'pan-y'
+  const pageScroll = (event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) event.stopPropagation()
+  }
+  host.addEventListener('wheel', pageScroll, { capture: true, passive: true })
+  // Zanim przeglądarka przejmie palec do przewijania, kamera dostaje pierwsze ruchy w pionie – nie mogą jej przechylić.
+  const lockTilt = (locked: boolean) => {
+    controls.minPolarAngle = locked ? controls.getPolarAngle() : 0
+    controls.maxPolarAngle = locked ? controls.getPolarAngle() : Math.PI / 2 - 0.08
+  }
+  const tiltByPointer = (event: PointerEvent) => lockTilt(event.pointerType === 'touch')
+  host.addEventListener('pointerdown', tiltByPointer, { capture: true })
+  lockTilt(false)
   controls.screenSpacePanning = false
-  const target = new THREE.Vector3(bounds.x, bounds.height / 4, bounds.z)
   const span = Math.max(bounds.width, bounds.depth, 60) + 40
   controls.minDistance = 10
   controls.maxDistance = span * 8
@@ -117,16 +134,13 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   composer.addPass(new OutputPass())
   const draw = () => composer.render()
   const reset = () => {
-    const vertical = THREE.MathUtils.degToRad(camera.fov)
-    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect)
-    // kula opisana na osiedlu jest z zapasem – przy widoku z ukosa wystarcza ~3/4 jej odległości
-    const radius = Math.hypot(bounds.width + 16, bounds.depth + 16, bounds.height) / 2
-    const distance = radius / Math.sin(Math.min(vertical, horizontal) / 2) * 0.78
-    controls.maxDistance = Math.max(span * 8, distance * 2)
+    lockTilt(false)
+    const { position, target } = fitView(estate.assets, VIEW_DIRECTION, bounds.height / 4, camera.fov, camera.aspect)
+    controls.maxDistance = Math.max(span * 8, position.distanceTo(target) * 2)
     camera.far = controls.maxDistance * 3
     camera.updateProjectionMatrix()
     controls.target.copy(target)
-    camera.position.copy(target).add(new THREE.Vector3(1, 1.1, 1.25).normalize().multiplyScalar(distance))
+    camera.position.copy(position)
     controls.update()
     draw()
   }
@@ -146,9 +160,10 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
   const observer = new ResizeObserver(resize)
   observer.observe(host)
 
-  // Ciągła animacja płynących punktów; wstrzymana, gdy karta przeglądarki jest niewidoczna.
+  // Ciągła animacja płynących punktów; wstrzymana, gdy karta przeglądarki albo sama makieta jest niewidoczna.
   let frame = 0
   let last = 0
+  let onScreen = true
   const tick = (time: number) => {
     const dt = last === 0 ? 0 : Math.min(0.1, (time - last) / 1000)
     last = time
@@ -158,7 +173,7 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
     frame = requestAnimationFrame(tick)
   }
   const startLoop = () => {
-    if (frame === 0 && !document.hidden) {
+    if (frame === 0) {
       last = 0
       frame = requestAnimationFrame(tick)
     }
@@ -167,9 +182,14 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
     cancelAnimationFrame(frame)
     frame = 0
   }
-  const visibility = () => (document.hidden ? stopLoop() : startLoop())
+  const visibility = () => (document.hidden || !onScreen ? stopLoop() : startLoop())
   document.addEventListener('visibilitychange', visibility)
-  startLoop()
+  const intersection = new IntersectionObserver(entries => {
+    onScreen = entries[entries.length - 1].isIntersecting
+    visibility()
+  })
+  intersection.observe(host)
+  visibility()
 
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
@@ -237,6 +257,9 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
       stopLoop()
       document.removeEventListener('visibilitychange', visibility)
       observer.disconnect()
+      intersection.disconnect()
+      host.removeEventListener('wheel', pageScroll, { capture: true })
+      host.removeEventListener('pointerdown', tiltByPointer, { capture: true })
       canvas.removeEventListener('pointerdown', pointerDown)
       canvas.removeEventListener('pointerup', pointerUp)
       canvas.removeEventListener('pointercancel', pointerCancel)

@@ -7,7 +7,7 @@ import {
 import type { EventRow } from '../eventLog'
 import { formatKw, formatKwh, formatPrice } from '../format'
 import { exportLimitLabel, outageLanes, runHours } from '../operatorSettings'
-import { PlayButton, SpeedSelect } from '../scene/PlayControls'
+import { SPEEDS, type Speed } from '../scene/timeline'
 import type { SimulationSession } from '../simulationSession'
 import type { AssetConfig, OperatorSettings } from '../types'
 import { useMediaQuery } from '../useMediaQuery'
@@ -15,7 +15,7 @@ import { EventDot } from './EventDot'
 import './DayAxis.css'
 
 /** Łączna wysokość wierszy „moc” i „sieć” [px]; dzielą ją proporcjonalnie do kW, więc 100 kW ma w obu tę samą wysokość. */
-const POWER_HEIGHT = 200
+const POWER_HEIGHT = { tall: 200, low: 150 }
 const BATTERY_HEIGHT = 52
 const PRICE_HEIGHT = 56
 /** Odstęp piętra kropek [px]. */
@@ -59,13 +59,15 @@ export function DayAxis({ series, base, settings, events, assets, session, actio
   events: EventRow[]
   assets: AssetConfig[]
   session: SimulationSession
-  /** Przyciski w nagłówku osi. */
+  /** Przyciski pod osią. */
   actions?: ReactNode
 }) {
   const { index, selectStep } = session
   const { labels } = series
   const count = labels.length
   const narrow = useMediaQuery('(max-width: 700px)')
+  // Niskie okno (laptop): niższe wykresy, żeby makieta i cała oś były widoczne naraz.
+  const powerHeight = useMediaQuery('(max-height: 920px)') ? POWER_HEIGHT.low : POWER_HEIGHT.tall
   const captionFits = narrow ? CAPTION_FITS.narrow : CAPTION_FITS.wide
   const slider = useRef<HTMLDivElement>(null)
   const press = useRef<{ x: number; y: number; gesture: Gesture } | null>(null)
@@ -74,7 +76,7 @@ export function DayAxis({ series, base, settings, events, assets, session, actio
   const shown = hovered !== null && hovered < count ? hovered : index
 
   const ticks = useMemo(() => hourTicks(labels, narrow ? 6 : 2), [labels, narrow])
-  const power = useMemo(() => powerShapes(series, base), [series, base])
+  const power = useMemo(() => powerShapes(series, base, powerHeight), [series, base, powerHeight])
   const capacityKwh = assets.reduce((sum, asset) => sum + (asset.type === 'BATTERY' ? asset.capacityKwh : 0), 0)
   const battery = useMemo(() => {
     const y = (kwh: number) => BATTERY_HEIGHT - 2 - kwh / (capacityKwh || 1) * (BATTERY_HEIGHT - 13)
@@ -155,18 +157,19 @@ export function DayAxis({ series, base, settings, events, assets, session, actio
   const latest = latestEvents(events, shown)
 
   return (
-    <section className="day-axis" aria-labelledby="day-axis-title">
-      <div className="axis-heading">
-        <h3 id="day-axis-title">Przebieg doby</h3>
-        <SpeedSelect speed={session.speed} onSpeed={session.setSpeed} />
-        {actions}
-      </div>
-
+    <section className="day-axis" aria-label="Przebieg doby">
       <div className="axis-rows">
         <div className="axis-row">
           <div className="axis-clock">
-            <PlayButton playing={session.playing} disabled={session.loading || count < 2} onPlay={session.togglePlayback} />
+            <button type="button" className="play" disabled={session.loading || count < 2} onClick={session.togglePlayback}
+              aria-label={session.playing ? 'Pauza' : 'Odtwarzaj dobę'}>
+              {session.playing ? '❚❚' : '▶'}
+            </button>
             <span className={shown === index ? 'time-now' : 'time-now preview'}>{labels[shown]}</span>
+            <select aria-label="Prędkość odtwarzania" title="Prędkość odtwarzania" value={session.speed}
+              onChange={event => session.setSpeed(Number(event.target.value) as Speed)}>
+              {SPEEDS.map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+            </select>
           </div>
           <div className="axis-plot-cell">
             <div className="axis-plot axis-hours" ref={slider} {...pointer} onKeyDown={onKeyDown}
@@ -264,12 +267,17 @@ export function DayAxis({ series, base, settings, events, assets, session, actio
         </div>}
       </div>
 
-      {events.length > 0 && <p className="axis-latest">
-        {latest.length === 0 ? <span className="muted">Do tej chwili nie było zdarzeń.</span> : latest.map((row, i) => (
-          <span key={i}><EventDot type={row.event.type} /><time dateTime={row.event.time}>{row.label}</time>{row.event.description}</span>
-        ))}
-      </p>}
-      {events.length === 0 && <p className="axis-latest muted">Tej doby nie było żadnych zdarzeń.</p>}
+      <div className="axis-footer">
+        <p className="axis-latest">
+          {latest.map((row, i) => (
+            <span key={i}><EventDot type={row.event.type} /><time dateTime={row.event.time}>{row.label}</time>{row.event.description}</span>
+          ))}
+          {latest.length === 0 && <span className="muted">
+            {events.length === 0 ? 'Tej doby nie było żadnych zdarzeń.' : 'Do tej chwili nie było zdarzeń.'}
+          </span>}
+        </p>
+        {actions}
+      </div>
     </section>
   )
 }
@@ -280,9 +288,10 @@ function HourLabels({ ticks, count }: { ticks: HourTick[]; count: number }) {
   ))
 }
 
-function powerShapes(series: ChartSeries, base: ChartSeries | null) {
+/** height to łączna wysokość obu wierszy [px] (POWER_HEIGHT). */
+function powerShapes(series: ChartSeries, base: ChartSeries | null, height: number) {
   const range = powerRange(base ? [series, base] : [series])
-  const pxPerKw = POWER_HEIGHT / (range.powerKw + range.importKw + range.exportKw)
+  const pxPerKw = height / (range.powerKw + range.importKw + range.exportKw)
   const powerHeight = Math.round(range.powerKw * pxPerKw) + 6
   const gridHeight = Math.round((range.importKw + range.exportKw) * pxPerKw) + 8
   const powerY = (kw: number) => powerHeight - 1 - kw * pxPerKw

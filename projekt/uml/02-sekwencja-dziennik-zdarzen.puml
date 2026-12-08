@@ -3,7 +3,7 @@ title Sekwencja - dziennik zdarzeń doby i pobranie CSV (M3, wzorzec Observer)
 autonumber
 
 actor Operator
-participant "Panel operatora\n(DayAxis, EventLog, CsvButton)" as Panel
+participant "Widok doby\n(DayAxis, EventLog, CsvButton)" as Panel
 participant "WebServer\n(vpp-app)" as Server
 participant "SimulationService\n(vpp-app)" as Service
 participant "Simulation\n(vpp-engine)" as Engine
@@ -47,7 +47,7 @@ Panel --> Operator : kropki na osi doby i dziennik\n„17:45 Magazyn rozładowan
 Operator -> Panel : klik kropki albo wpisu w dzienniku
 Panel -> Panel : selectStep(indeks kwadransu)
 note right of Panel
-  Wspólna sesja: panel i makieta 3D
+  Wspólna sesja: oś doby i makieta 3D
   pokazują ten sam kwadrans.
 end note
 

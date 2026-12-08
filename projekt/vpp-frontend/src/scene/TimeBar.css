@@ -1,9 +1,0 @@
-.time-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-/* Przyklejony do dołu okna: ▶ i godzina są widoczne obok makiety, a na końcu strony pasek staje na swoim miejscu. */
-.time-bar { position: sticky; bottom: 12px; z-index: 10; box-shadow: 0 4px 16px #0000002e; }
-/* Niskie okno (telefon poziomo): pasek zasłoniłby za dużo. */
-@media (max-height: 480px) { .time-bar { position: static; box-shadow: none; } }
-.time-bar input[type=range] { width: 100%; accent-color: var(--text); }
-.time-summary { grid-column: 1 / -1; margin: 0; font-size: .9rem; color: var(--muted); }
-.time-summary b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .time-bar { grid-template-columns: auto minmax(0, 1fr) auto; } .time-bar .speed { grid-column: 1 / -1; } }

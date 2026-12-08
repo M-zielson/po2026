@@ -2,7 +2,7 @@
   "name": "vpp-frontend",
   "private": true,
   "version": "1.0.0",
-  "description": "Symulator VPP: panel operatora i widok osiedla",
+  "description": "Symulator VPP: widok doby i porównanie strategii",
   "type": "module",
   "scripts": {
     "dev": "vite",

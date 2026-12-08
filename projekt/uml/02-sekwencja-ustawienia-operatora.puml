@@ -1,12 +1,12 @@
 @startuml
-title Sekwencja - ustawienia operatora w panelu: tryb magazynu, awarie, limit eksportu (UC4 i UC5, M3)
+title Sekwencja - ustawienia operatora w widoku doby: tryb magazynu, awarie, limit eksportu (UC4 i UC5, M3)
 autonumber
 
 actor Operator
 participant "OperatorControls\n(sekcja formularza)" as Controls
 participant "operatorSettings.ts\n(czyste funkcje)" as Logic
 participant "useSimulationSession\n(wspólne zapytanie)" as Session
-participant "PanelView\n(wyniki)" as Panel
+participant "DayView\n(wynik, makieta)" as Panel
 participant "dayChange.ts\n(różnica do doby domyślnej)" as Change
 participant "DayAxis + dayAxis.ts\n(oś doby w SVG)" as Axis
 participant "WebServer +\nSimulationService\n(vpp-app)" as Server
@@ -75,7 +75,7 @@ end
 
 == Porównanie strategii ==
 Operator -> Compare : zakładka „Porównanie strategii”
-Compare -> Logic : comparisonRequest(zapytanie panelu)
+Compare -> Logic : comparisonRequest(ustawienia doby)
 note right of Logic
   Awarie i limit przechodzą, tryb magazynu nie:
   zastąpiłby decyzje obu strategii.

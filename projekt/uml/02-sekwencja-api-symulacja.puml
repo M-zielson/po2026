@@ -3,7 +3,7 @@ title Sekwencja - POST /api/simulate: symulacja doby przez API (M2, dziennik zda
 autonumber
 
 actor Operator
-participant "Przeglądarka\n(panel operatora)" as Browser
+participant "Przeglądarka\n(widok doby)" as Browser
 participant "WebServer\n(vpp-app, Javalin)" as Server
 participant "SimulationService\n(vpp-app)" as Service
 participant "SettingsValidator\n(vpp-app)" as Validator
@@ -32,7 +32,7 @@ alt są problemy (wszystkie naraz)
     Validator --> Service : InvalidRequestException(problems)
     Service --> Server : InvalidRequestException
     Server --> Browser : 400 {"error": "Niepoprawne ustawienia operatora (N problemy)",\n"problems": [...]}
-    note right of Browser : panel pokazuje każdy problem\nw osobnej linii (ApiError.problems)
+    note right of Browser : strona pokazuje każdy problem\nw osobnej linii (ApiError.problems)
 end
 Service -> Service : Timeline.of(date, strefa osiedla)\nrequest.operatorSettings()
 Service -> Log ** : new EventLogListener()

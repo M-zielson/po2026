@@ -14,7 +14,7 @@ import { priceCaption, priceFallbackNotice } from '../prices'
 import type { DayRange, EstateConfig, SimulationRequest, SimulationResponse, StrategyType } from '../types'
 import { usePrefersDark } from '../useMediaQuery'
 
-/** Dziennik jednej strategii w wersji do czytania (bez wyboru kwadransa – porównanie nie zmienia sesji panelu). */
+/** Dziennik jednej strategii w wersji do czytania (bez wyboru kwadransa – porównanie nie zmienia sesji doby). */
 function CompactEventLog({ title, response, labels }: { title: string; response: SimulationResponse; labels: string[] }) {
   const rows = eventRows(response.events, response.result.steps, labels)
   return (
@@ -43,11 +43,11 @@ export function ComparisonView({ estate, days, comparison, initial }: {
   estate: EstateConfig
   days: DayRange
   comparison: ComparisonSession
-  /** Formularz panelu – punkt wyjścia porównania: dzień, pogoda, ceny, awarie i limit eksportu. */
+  /** Ustawienia doby – punkt wyjścia porównania: dzień, pogoda, ceny, awarie i limit eksportu. */
   initial: SimulationRequest
 }) {
   const [request, setRequest] = useState<SimulationRequest>(() => comparisonRequest(initial))
-  const fromPanel = settingsCaption(request, estate.assets)
+  const fromDay = settingsCaption(request, estate.assets)
   const manualBattery = initial.batteryMode !== undefined && initial.batteryMode !== 'AUTO'
   const { response, loading, error, run } = comparison
   const colors = usePrefersDark() ? DARK : LIGHT
@@ -72,9 +72,9 @@ export function ComparisonView({ estate, days, comparison, initial }: {
         <DataSources request={request} onChange={setRequest} />
         <button type="submit" className="primary" disabled={loading}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
       </form>
-      {fromPanel && <p className="muted note">Ustawienia z panelu: {fromPanel}</p>}
+      {fromDay && <p className="muted note">Ustawienia z widoku „Doba”: {fromDay}</p>}
       {manualBattery && (
-        <p className="muted note">Ręczny tryb magazynu z panelu jest tu pomijany – zastąpiłby decyzje obu strategii.</p>
+        <p className="muted note">Ręczny tryb magazynu z widoku „Doba” jest tu pomijany – zastąpiłby decyzje obu strategii.</p>
       )}
 
       {error && <p className="error">{error}</p>}

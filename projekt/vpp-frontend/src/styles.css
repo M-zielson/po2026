@@ -135,75 +135,13 @@ button.primary {
   font-size: 1rem;
 }
 
-/* obiekt w panelu: podpis nad listą, a jego moc obok */
-.asset-reading {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  gap: 5px 14px;
-}
-
-.asset-reading label {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.asset-reading p {
-  margin: 0;
-}
-
 b {
   font-weight: 600;
   /* liczba zostaje w jednym wierszu z jednostką */
   white-space: nowrap;
 }
 
-.strategy {
-  display: flex;
-  flex: 1 1 420px;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 14px;
-}
-
-.strategy .note {
-  display: flex;
-  flex: 1 1 220px;
-  align-items: center;
-  min-height: 40px;
-  margin: 0;
-}
-
-/* ---------- sterowanie i zdarzenia ---------- */
-
-.operator-controls {
-  /* osobny wiersz pod głównymi polami formularza */
-  flex-basis: 100%;
-  padding: 8px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.operator-controls summary {
-  cursor: pointer;
-}
-
-.operator-controls summary .muted {
-  margin-left: 8px;
-  font-size: 0.85rem;
-}
-
-.operator-controls .controls {
-  margin: 12px 0 4px;
-}
-
 .export-limit input {
-  width: 220px;
-  max-width: 100%;
-  /* wysokość pola, żeby suwak stał w linii z przyciskami */
-  height: 40px;
   margin: 0;
   accent-color: var(--text);
 }
@@ -228,69 +166,6 @@ td {
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   text-align: left;
-}
-
-.metrics td {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- panel operatora: karty KPI i wykresy ---------- */
-
-.kpi-cards {
-  display: grid;
-  /* koszt jest szerszy: mieści w jednym wierszu różnicę do ustawień domyślnych */
-  grid-template-columns: 1fr 1fr 1fr 1.7fr;
-  gap: 12px;
-  margin: 12px 0 4px;
-}
-
-@media (max-width: 800px) {
-  .kpi-cards {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.kpi-card {
-  padding: 12px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.kpi-label {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.kpi-value {
-  margin: 4px 0;
-  font-size: 1.6rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.kpi-hint {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-/* Miejsce na różnicę i jej przyczynę jest zawsze, więc wykresy nie skaczą po zmianie ustawień. */
-.kpi-change {
-  min-height: 1.35em;
-  margin-top: 4px;
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
-.kpi-reason {
-  min-height: 1.35em;
-  margin: 0;
-}
-
-.kpi-more {
-  margin: 8px 0;
-  font-size: 0.9rem;
 }
 
 .panel h3 {
@@ -333,9 +208,9 @@ td {
   margin-bottom: 0;
 }
 
-/* ---------- dziennik doby ---------- */
+/* ---------- zwijane sekcje i lista zdarzeń ---------- */
 
-.event-log {
+.fold {
   margin: 12px 0;
   padding: 8px 12px;
   background: var(--surface);
@@ -343,16 +218,16 @@ td {
   border-radius: 8px;
 }
 
-.event-log summary {
+.fold summary {
   cursor: pointer;
 }
 
-.event-log summary .muted {
+.fold summary .muted {
   margin-left: 8px;
   font-size: 0.85rem;
 }
 
-.event-log .event-list {
+.fold .event-list {
   border: 0;
   padding: 0;
 }

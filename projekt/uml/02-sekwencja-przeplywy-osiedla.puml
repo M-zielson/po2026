@@ -4,33 +4,36 @@ autonumber
 actor Operator
 participant "SimulationViews\n(useSimulationSession)" as App
 participant WebServer as API
-participant EstateView as View
-participant "PanelView / DayAxis" as Panel
-participant TimeBar as Bar
+participant DayView as View
+participant DayAxis as Axis
+participant AssetBar as Bar
+participant EstateScene as Component
 participant "network.ts / flows.ts" as Flows
 participant "operatorSettings.ts" as Settings
-participant EstateScene as Component
 participant "renderer.ts" as Scene
 participant "energyLayer.ts" as Energy
 participant "sky.ts" as Sky
 participant "assetLook.ts /\nassetLayer.ts" as Assets
 
-== Wspólny wynik doby (panel i makieta) ==
-App -> API : POST /api/simulate\n(sama: po otwarciu strony w dowolnym widoku\ni po każdej zmianie formularza)
+== Wynik doby ==
+note over View, Component : EstateScene (z Three.js) ładuje się leniwie,\npo wyniku, ustawieniach i osi
+App -> API : POST /api/simulate\n(sama: po otwarciu strony\ni po każdej zmianie ustawień)
 API --> App : SimulationResponse (kroki, AssetFlow)
-App -> View : estate, wynik, kwadrans (index), assetId,\netykiety kwadransów (jak na osi doby)
-View -> Flows : buildNetwork(assets)
-Flows --> View : magistrala + odgałęzienie do każdego obiektu
-View -> Flows : dayMaxKw(network, steps)
+App -> View : estate, wynik, kwadrans (index), assetId
+View -> Axis : serie, zdarzenia, kwadrans
+View -> Component : estate, wynik, kwadrans\ni jego etykieta (jak na osi doby)
+Component -> Flows : buildNetwork(assets)
+Flows --> Component : magistrala + odgałęzienie do każdego obiektu
+Component -> Flows : dayMaxKw(network, steps)
 note right of Flows
   największa moc na kablu w ciągu doby –
   skala jasności i liczby punktów
 end note
-View -> Assets : consumptionPeaks(steps)
+Component -> Assets : consumptionPeaks(steps)
 note right of Assets : największe zużycie obiektu w dobie –\nskala zapalania okien
 
 == Jedna chwila doby ==
-View -> Flows : cableFlows(network, steps[index])
+Component -> Flows : cableFlows(network, steps[index])
 note right of Flows
   odgałęzienie: produkcja − zużycie obiektu
   odcinek magistrali: suma wstrzyknięć
@@ -38,15 +41,14 @@ note right of Flows
   kolor: zielony (OZE, eksport),
   pomarańcz (import), fiolet (magazyn)
 end note
-Flows --> View : Map<idKabla, CableFlow>
-View -> Settings : failedAssets(result.settings.outages,\netykieta kwadransu)
+Flows --> Component : Map<idKabla, CableFlow>
+Component -> Settings : failedAssets(result.settings.outages,\netykieta kwadransu)
 note right of Settings
   przedział [od, do), koniec 00:00 = koniec doby –
   ta sama zasada co AssetOutage.isActiveAt
 end note
-Settings --> View : id zepsutych obiektów
-View -> Component : moment = krok, przepływy, maxKw,\nszczyty zużycia, zepsute obiekty
-Component -> Scene : setMoment(moment)
+Settings --> Component : id zepsutych obiektów
+Component -> Scene : setMoment(krok, przepływy, maxKw,\nszczyty zużycia, zepsute obiekty)
 Scene -> Sky : sunPosition(czas kroku, szer., dł.)
 Sky --> Scene : wysokość i azymut słońca
 Scene -> Sky : skyLook(słońce)
@@ -64,7 +66,7 @@ note right of Assets
 end note
 Scene -> Assets : apply(wygląd)
 
-loop każda klatka (requestAnimationFrame, wstrzymane przy ukrytej karcie)
+loop każda klatka (requestAnimationFrame, wstrzymane, gdy karta\njest ukryta albo makieta poza ekranem)
   Scene -> Energy : animate(dt)
   Scene -> Assets : animate(dt): obrót wirnika,\npulsowanie pracującego magazynu
   Energy -> Energy : przesunięcie punktów\nw kierunku przepływu
@@ -72,36 +74,35 @@ loop każda klatka (requestAnimationFrame, wstrzymane przy ukrytej karcie)
 end
 
 == Odtwarzanie ==
-Operator -> Bar : ▶ (prędkość 1× / 4× / 16×);\nw panelu te same przyciski (PlayControls) ma oś doby
-Bar -> App : togglePlayback() / setSpeed(speed)
+Operator -> Axis : ▶ (prędkość 1× / 4× / 16×)
+Axis -> App : togglePlayback() / setSpeed(speed)
 loop co 1000 / prędkość ms
   App -> App : dispatch(tick)\nnextStep(index, liczba kroków)
-  alt otwarta makieta
-    App -> View : index
-    View -> Flows : cableFlows(network, steps[index])
-    View -> Component : moment
-    View -> Settings : outageStatus(obiekt, awarie, etykieta)
-    Settings --> View : np. „awaria paneli 10:00–14:00”\nalbo null (stan „sprawny”)
-    View -> View : „moc teraz” i stan wybranego obiektu
-  else otwarty panel
-    App -> Panel : index
-    Panel -> Panel : pionowa linia osi\ni wartości wybranego kwadransa
-    note right of Panel
+  App -> View : index
+  par
+    View -> Axis : index
+    Axis -> Axis : pionowa linia osi\ni wartości wybranego kwadransa
+    note right of Axis
       kształty SVG są zapamiętane (memo),
       więc nie rysują się od nowa
     end note
+  else
+    View -> Component : index, etykieta
+    Component -> Flows : cableFlows(network, steps[index])
+    Component -> Scene : setMoment(…)
+  else
+    View -> Bar : krok, awarie, etykieta
+    Bar -> Settings : outageStatus(obiekt, awarie, etykieta)
+    Settings --> Bar : np. „awaria paneli 10:00–14:00”\nalbo null (stan „sprawny”)
+    Bar -> Bar : assetReading(obiekt, krok):\nmoc wybranego obiektu
   end
 end
-alt makieta
-  Operator -> Bar : suwak
-  Bar -> App : selectStep(wybrany kwadrans)
-else panel
-  Operator -> Panel : kliknięcie, przeciągnięcie albo klawisz na osi
-  Panel -> App : selectStep(stepAt(położenie) / stepAfterKey(klawisz))
-end
+Operator -> Axis : kliknięcie, przeciągnięcie albo klawisz na osi
+Axis -> App : selectStep(stepAt(położenie) / stepAfterKey(klawisz))
 App -> App : pauza, anulowanie timera
 
-Operator -> App : zmiana formularza
+Operator -> View : zmiana ustawień
+View -> App : setRequest(zapytanie)
 App -> App : pauza, anulowanie timera,\nprzerwanie poprzedniego obliczenia
 App -> API : POST /api/simulate (po 200 ms bez zmian)
 API --> App : nowy wynik albo błąd
@@ -111,8 +112,8 @@ note over App
   spóźniony tick w pauzie pomijany
 end note
 
-Operator -> App : zmiana zakładki
-note over App : wynik, kwadrans, obiekt, odtwarzanie i prędkość\nzostają między panelem a makietą;\nDayAxis i TimeBar korzystają ze wspólnej sesji
+Operator -> App : przejście do porównania strategii
+note over App : ustawienia, wynik, kwadrans, obiekt\ni prędkość zostają do powrotu
 Component -> Scene : dispose()
 Scene -> Energy : dispose()
 Scene -> Scene : zatrzymanie pętli,\nzwolnienie bloom, composer i renderera

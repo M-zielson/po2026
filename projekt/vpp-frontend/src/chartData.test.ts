@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { batteryWasActive, localTimeLabel, toChartSeries } from './chartData'
-import { batteryChart, conditionsChart, LIGHT, powerChart } from './chartOptions'
+import { batteryChart, conditionsChart, fitBandLabels, LIGHT, powerChart } from './chartOptions'
 import type { SimulationResult, StepResult } from './types'
 
 const ZONE = 'Europe/Warsaw'
@@ -106,5 +106,47 @@ describe('serie wykresów', () => {
     expect(power.series.map((x) => x.name)).toEqual(['Produkcja', 'Zużycie', 'Import z sieci', 'Eksport do sieci'])
     expect((batteryChart(s, LIGHT) as { series: unknown[] }).series).toHaveLength(2)
     expect((conditionsChart(s, LIGHT) as { series: unknown[] }).series).toHaveLength(2)
+  })
+  describe('awarie i limit eksportu', () => {
+    interface Marked {
+      name?: string
+      markArea?: { data: [{ name: string; xAxis: number }, { xAxis: number }][] }
+      markLine?: { data: { yAxis: number }[]; label: { formatter: string } }
+    }
+    const s = toChartSeries(day('2025-06-21', '2025-06-20T22:00:00Z', 96))
+    const seriesOf = (option: object) => (option as { series: Marked[] }).series
+    const limitLine = (limit: number | null) => seriesOf(powerChart(s, LIGHT, [], limit)).find(x => x.markLine)
+
+    it('pas kończy się na pierwszym sprawnym kwadransie, a na końcu doby na ostatnim kroku', () => {
+      const bands = [{ first: 40, last: 55, names: ['Wiatrak'] }, { first: 90, last: 95, names: ['Wiatrak'] }]
+      for (const option of [powerChart(s, LIGHT, bands), batteryChart(s, LIGHT, bands)]) {
+        const marked = seriesOf(option).filter(x => x.markArea)
+        expect(marked).toHaveLength(1)
+        expect(marked[0].name).toBeUndefined() // bez nazwy nie trafia do legendy
+        expect(marked[0].markArea!.data.map(([from, to]) => [from.xAxis, to.xAxis])).toEqual([[40, 56], [90, 95]])
+      }
+    })
+
+    it('podpis pasa skraca długą listę zepsutych elementów', () => {
+      const label = (names: string[]) =>
+        seriesOf(powerChart(s, LIGHT, [{ first: 0, last: 1, names }])).at(-1)!.markArea!.data[0][0].name
+      expect(label(['Blok 1', 'Blok 2'])).toBe('Awaria:\nBlok 1\nBlok 2')
+      expect(label(['Blok 1', 'Blok 2', 'Blok 3', 'Blok 4'])).toBe('Awaria:\nBlok 1\nBlok 2\ni 2 więcej')
+    })
+
+    it('podpis znika, gdy wszedłby na następny pas albo za koniec doby, a pas zostaje', () => {
+      const band = (first: number, last: number) => ({ first, last, names: ['Wiatrak'] })
+      const fitted = fitBandLabels([band(40, 43), band(48, 49), band(52, 55), band(95, 95)], 96, 8)
+      expect(fitted.map(b => [b.first, b.last, b.names.length])).toEqual([[40, 43, 1], [48, 49, 0], [52, 55, 1], [95, 95, 0]])
+      expect(seriesOf(powerChart(s, LIGHT, fitted)).at(-1)!.markArea!.data.map(([from]) => from.name))
+        .toEqual(['Awaria:\nWiatrak', '', 'Awaria:\nWiatrak', ''])
+    })
+
+    it('linia limitu przy eksporcie, także dla zakazu eksportu (0 kW)', () => {
+      expect(limitLine(50)).toMatchObject({ name: 'Eksport do sieci',
+        markLine: { data: [{ yAxis: 50 }], label: { formatter: 'limit eksportu 50,0 kW' } } })
+      expect(limitLine(0)!.markLine!.data).toEqual([{ yAxis: 0 }])
+      expect(limitLine(null)).toBeUndefined()
+    })
   })
 })

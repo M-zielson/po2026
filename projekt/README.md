@@ -714,9 +714,10 @@ vpp-frontend/
     ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
-    ├── operatorSettings.ts   ustawienia operatora: lista awarii, limit eksportu, opis ustawień
+    ├── operatorSettings.ts   ustawienia operatora: lista awarii, limit eksportu, opis ustawień, awarie w kwadransach doby
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
-    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki)
+    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki, pasy awarii, linia limitu)
+    ├── useMediaQuery.ts      warunek CSS @media w React: ciemny motyw, wąski ekran
     ├── components/
     │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, sprzątanie)
@@ -726,10 +727,10 @@ vpp-frontend/
     │   ├── EstateScene.tsx   płótno makiety, przyciski kamery, legenda kolorów
     │   ├── renderer.ts       scena Three.js: światło, kamera, wybór myszą, pętla klatek z poświatą (bloom)
     │   ├── layout.ts         wymiary brył i granice osiedla
-    │   ├── models.ts         bryły budynków, wiatraka, magazynu i przyłącza; nazwane części (okna, panele, wirnik…)
+    │   ├── models.ts         bryły budynków, wiatraka, magazynu i przyłącza; nazwane części (okna, panele, łopaty…)
     │   ├── sky.ts            pozycja słońca z czasu i położenia, kolor nieba i światło (dzień, zmierzch, noc)
-    │   ├── assetLook.ts      wygląd obiektów w kroku: panele, okna, wirnik, słupek magazynu, przyłącze
-    │   ├── assetLayer.ts     nakłada ten wygląd na bryły, obraca wirnik, pulsuje magazynem
+    │   ├── assetLook.ts      wygląd obiektów w kroku: panele, okna, wirnik, słupek magazynu, przyłącze, awaria
+    │   ├── assetLayer.ts     nakłada ten wygląd na bryły, obraca wirnik, pulsuje magazynem, zapala zepsute części na czerwono
     │   ├── network.ts        trasa kabli: magistrala i odgałęzienie do każdego obiektu
     │   ├── flows.ts          moc, kierunek i kolor prądu w każdym kablu w danym kroku doby
     │   ├── energyLayer.ts    świecące kable i płynące punkty (Three.js)
@@ -793,7 +794,13 @@ były dobrze widoczne.
   - przyłącze świeci bursztynowo przy imporcie i zielono przy eksporcie, mocniej przy większej mocy;
   - po zmroku zapalają się okna – tym więcej, im większe zużycie budynku względem jego szczytu
     w tej dobie. Każde okno ma stałą „kolejność zapalania” (skrót z id i numeru okna), więc
-    przy odtwarzaniu okna nie migają.
+    przy odtwarzaniu okna nie migają;
+  - w czasie awarii na czerwono świecą panele budynku (okna działają dalej, bo zużycie zostaje), łopaty
+    wiatraka albo bryła magazynu. Inspektor pokazuje wtedy stan, np. „awaria paneli 10:00–14:00”, więc
+    zepsuty wiatrak różni się od stojącego z braku wiatru. Awarie pochodzą z wyniku doby, nie z formularza.
+
+![Widok osiedla – awaria paneli Bloku 1 w południe 2025-06-21](docs/img/widok-osiedla-awaria.png)
+
 - **Dzień i noc.** `sky.ts` liczy wysokość i azymut słońca z czasu kroku i położenia osiedla
   z `estate.json` (uproszczony algorytm NOAA; test: w przesilenie letnie słońce w Krakowie
   góruje na ok. 63,4°). Słońce wędruje po niebie i przesuwa cienie, niebo przechodzi
@@ -820,14 +827,14 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze), zwalnianie zasobów graficznych, formatowanie liczb, ustawienia operatora (awarie, limit eksportu, opis), nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, formatowanie liczb, ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii i linia limitu na wykresach, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
 
 ### Panel operatora
 
-![Panel operatora – doba 2025-06-21 z magazynem i wiatrakiem](docs/img/panel-operatora.png)
+![Panel operatora – doba 2025-06-21 z awarią paneli Bloku 1, awarią magazynu i limitem eksportu 100 kW](docs/img/panel-operatora.png)
 
 - **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna), ceny (rynkowe RCE z PSE albo syntetyczne)
   i strategia regułowa lub cenowa. Po otwarciu panel od razu liczy dzień 2025-06-21 (pogoda i ceny zapisane
@@ -837,7 +844,8 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj na wieczór (bez rozładowania do 17:00),
   - *limit eksportu* w kW: puste pole = bez limitu, `0` = zakaz eksportu,
   - *awarie*: wiatrak, magazyn albo panele budynku (zużycie budynku zostaje bez zmian), w pełnych
-    kwadransach od–do albo do końca doby; może być ich kilka.
+    kwadransach od–do albo do końca doby; może być ich kilka. **Dodaj awarię** proponuje panele pierwszego
+    budynku w godzinach 10:00–14:00, bo w słoneczny dzień skutek widać od razu (wiatrak bez wiatru i tak stoi).
 
   Nad wynikami widać, z jakimi ustawieniami policzono dobę. Opis pochodzi z odpowiedzi serwera, więc jest
   prawdziwy także po zmianie formularza. Nachodzące na siebie awarie jednego elementu odrzuca serwer
@@ -860,13 +868,17 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   do pierwszego kwadransa. Odświeżenie strony rozpoczyna nową sesję.
 - **Wykresy (Apache ECharts)**, oś czasu w czasie lokalnym osiedla (także 92 i 100 kroków w dni
   zmiany czasu), dokładne wartości w dymku po najechaniu myszą:
-  1. *Moc osiedla* – produkcja, zużycie, import i eksport [kW],
+  1. *Moc osiedla* – produkcja, zużycie, import i eksport [kW]. Czerwone pasy z nazwą zepsutego elementu
+     pokazują czas awarii, a przerywana linia – limit eksportu. Limitu powyżej zakresu osi nie widać:
+     oś dopasowuje się do mocy osiedla,
   2. *Magazyn energii* – stan naładowania [kWh] i moc ładowania/rozładowania [kW] (+ ładowanie,
      − rozładowanie). Widać, jak magazyn ładuje się nadwyżką z południa i oddaje energię wieczorem;
-     w dobie, w której nie pracował, wykres ma krótką informację,
+     w dobie, w której nie pracował, wykres ma krótką informację. Pas awarii jest tu tylko przy awarii magazynu,
   3. *Cena energii i słońce* – cena [zł/kWh] i promieniowanie na panel [W/m²]; pokazuje, dlaczego
      produkcja i koszty wyglądają tak, a nie inaczej (np. ujemna cena RCE w słoneczne południe i szczyt
      wieczorem). Pod tytułem podpis źródła cen (np. „rynkowe RCE (PSE) – cena hurtowa…”).
+- Podpis pasa awarii znika, gdy wszedłby na następny pas (krótkie awarie, wąski ekran). Wszystkie awarie
+  z godzinami są zawsze w opisie ustawień nad wynikami.
 - Kolory wykresów dopasowują się do jasnego / ciemnego motywu systemu, wykresy – do szerokości okna.
 - Dni z Historical API mają dane godzinowe, więc produkcja na wykresie zmienia się „schodkami” co godzinę;
   dni z ostatnich ~3 miesięcy (Forecast API) mają dane co 15 minut i gładkie krzywe.
@@ -885,9 +897,9 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem; walidacja JSON i ustawień operatora, kody błędów |
 | [`02-sekwencja-dziennik-zdarzen.puml`](uml/02-sekwencja-dziennik-zdarzen.puml) | dziennik doby (Observer): powiadomienia silnika, zdarzenia w odpowiedzi API, przejście do kwadransa i pobranie CSV |
 | [`02-sekwencja-porownanie-strategii.puml`](uml/02-sekwencja-porownanie-strategii.puml) | porównanie strategii: pogoda i ceny pobrane raz, dwie doby, różnice i koszt z korektą o magazyn |
-| [`02-sekwencja-ustawienia-operatora.puml`](uml/02-sekwencja-ustawienia-operatora.puml) | sterowanie w panelu: tryb magazynu, awarie i limit eksportu od formularza do wyniku, błędy, przejęcie ustawień przez porównanie |
+| [`02-sekwencja-ustawienia-operatora.puml`](uml/02-sekwencja-ustawienia-operatora.puml) | sterowanie w panelu: tryb magazynu, awarie i limit eksportu od formularza do wyniku, pasy awarii i limit na wykresach, błędy, przejęcie ustawień przez porównanie |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
-| [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn), słońce i niebo, animacja z poświatą, odtwarzanie |
+| [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn) i ich awarie, słońce i niebo, animacja z poświatą, odtwarzanie |
 | [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
 | [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
 | [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych, Open-Meteo i PSE |

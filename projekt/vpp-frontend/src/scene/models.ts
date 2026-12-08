@@ -9,9 +9,9 @@ const palette = {
 
 /**
  * Części brył, które warstwa obiektów (assetLayer.ts) zmienia w czasie doby:
- * okna (`index` = numer okna w budynku), panele, wirnik, słupek naładowania magazynu, bryła przyłącza.
+ * okna (`index` = numer okna w budynku), panele, wirnik i jego łopaty, bryła i słupek naładowania magazynu, bryła przyłącza.
  */
-export type ModelPart = 'window' | 'pv' | 'rotor' | 'battery-level' | 'grid-body'
+export type ModelPart = 'window' | 'pv' | 'rotor' | 'blade' | 'battery-body' | 'battery-level' | 'grid-body'
 
 function tag<T extends THREE.Object3D>(object: T, part: ModelPart, index = 0): T {
   object.userData.part = part
@@ -65,7 +65,7 @@ function wind() {
   for (let i = 0; i < 3; i++) {
     const arm = new THREE.Group()
     arm.rotation.z = i * Math.PI * 2 / 3
-    const blade = box(arm, [1, 12, 0.4], [0, 6, 0], 0xf2f5f3)
+    const blade = tag(box(arm, [1, 12, 0.4], [0, 6, 0], 0xf2f5f3), 'blade', i)
     blade.rotation.z = 0.08
     rotor.add(arm)
   }
@@ -114,7 +114,7 @@ export function assetModel(asset: AssetConfig): THREE.Group {
       const size = dimensions[asset.type]
       const color = asset.type === 'BATTERY' ? palette.battery : palette.grid
       const body = box(group, [size.width, size.height, size.depth], [0, size.height / 2, 0], color)
-      if (asset.type === 'GRID') tag(body, 'grid-body')
+      tag(body, asset.type === 'GRID' ? 'grid-body' : 'battery-body')
       box(group, [size.width + 1, 0.5, size.depth + 1], [0, size.height + 0.25, 0], palette.roof)
       for (let x = -size.width / 2 + 2; x < size.width / 2; x += 3) {
         box(group, [0.3, size.height * 0.6, 0.2], [x, size.height / 2, size.depth / 2 + 0.1], palette.metal)

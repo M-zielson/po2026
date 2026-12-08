@@ -24,6 +24,9 @@ function step(flows: AssetFlow[], batteryKw: number, gridKw: number, batterySocK
 const f = (assetId: string, type: AssetType, productionKw: number, consumptionKw: number): AssetFlow =>
   ({ assetId, type, productionKw, consumptionKw })
 
+/** Żaden obiekt nie ma awarii. */
+const NONE = new Set<string>()
+
 describe('wygląd obiektów w kwadransie', () => {
   // Południe: panele bloku dają 24 z 30 kW, wiatrak 25 z 50 kW, magazyn ładuje 40 kW
   // do 150 z 200 kWh, eksport 20 kW przy największej mocy kabla w dobie 80 kW.
@@ -34,39 +37,45 @@ describe('wygląd obiektów w kwadransie', () => {
   const peaks = new Map([['block', 12]])
 
   it('panele świecą proporcjonalnie do produkcji: 24 / 30 kW = 0,8', () => {
-    expect(assetLooks(ASSETS, noon, 1, peaks, 80).get('block')!.pvGlow).toBeCloseTo(0.8)
+    expect(assetLooks(ASSETS, noon, 1, peaks, 80, NONE).get('block')!.pvGlow).toBeCloseTo(0.8)
   })
 
   it('w dzień okna nie świecą, nawet przy zużyciu', () => {
-    expect(assetLooks(ASSETS, noon, 1, peaks, 80).get('block')!.windowsLit).toBe(0)
+    expect(assetLooks(ASSETS, noon, 1, peaks, 80, NONE).get('block')!.windowsLit).toBe(0)
   })
 
   it('po zmroku świeci tyle okien, ile wynosi zużycie względem szczytu doby: 6 / 12 kW = 0,5', () => {
-    expect(assetLooks(ASSETS, noon, 0, peaks, 80).get('block')!.windowsLit).toBeCloseTo(0.5)
+    expect(assetLooks(ASSETS, noon, 0, peaks, 80, NONE).get('block')!.windowsLit).toBeCloseTo(0.5)
   })
 
   it('wirnik: pół mocy znamionowej → obroty w połowie między 0,15 a 0,5 obr./s', () => {
-    expect(assetLooks(ASSETS, noon, 1, peaks, 80).get('wind')!.rotorRps).toBeCloseTo(0.325)
+    expect(assetLooks(ASSETS, noon, 1, peaks, 80, NONE).get('wind')!.rotorRps).toBeCloseTo(0.325)
   })
 
   it('wirnik stoi, gdy wiatrak nie produkuje (wiatr poniżej progu startu)', () => {
     const calm = step([f('wind', 'WIND_TURBINE', 0, 0)], 0, 0, 0)
-    expect(assetLooks(ASSETS, calm, 1, peaks, 80).get('wind')!.rotorRps).toBe(0)
+    expect(assetLooks(ASSETS, calm, 1, peaks, 80, NONE).get('wind')!.rotorRps).toBe(0)
   })
 
   it('magazyn: 150 / 200 kWh = 0,75 i ładowanie', () => {
-    expect(assetLooks(ASSETS, noon, 1, peaks, 80).get('battery')!.battery).toEqual({ soc: 0.75, mode: 'charge' })
+    expect(assetLooks(ASSETS, noon, 1, peaks, 80, NONE).get('battery')!.battery).toEqual({ soc: 0.75, mode: 'charge' })
   })
 
   it('przyłącze: eksport 20 kW przy skali 80 kW → 0,25', () => {
-    expect(assetLooks(ASSETS, noon, 1, peaks, 80).get('grid')!.grid).toEqual({ mode: 'export', level: 0.25 })
+    expect(assetLooks(ASSETS, noon, 1, peaks, 80, NONE).get('grid')!.grid).toEqual({ mode: 'export', level: 0.25 })
   })
 
   it('wieczór: magazyn oddaje, sieć importuje', () => {
     const evening = step([f('battery', 'BATTERY', 50, 0), f('grid', 'GRID', 30, 0)], -50, 30, 60)
-    const looks = assetLooks(ASSETS, evening, 0, peaks, 80)
+    const looks = assetLooks(ASSETS, evening, 0, peaks, 80, NONE)
     expect(looks.get('battery')!.battery!.mode).toBe('discharge')
     expect(looks.get('grid')!.grid!.mode).toBe('import')
+  })
+
+  it('awaria dotyczy tylko zepsutego obiektu i nie gasi okien budynku', () => {
+    const looks = assetLooks(ASSETS, noon, 0, peaks, 80, new Set(['block']))
+    expect(looks.get('block')).toMatchObject({ failed: true, windowsLit: 0.5 })
+    expect(looks.get('wind')!.failed).toBe(false)
   })
 
   it('szczyt zużycia każdego obiektu w dobie', () => {

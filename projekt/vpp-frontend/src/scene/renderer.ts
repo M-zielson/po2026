@@ -26,6 +26,8 @@ export interface SceneMoment {
   maxKw: number
   /** Największe zużycie każdego obiektu w dobie – skala zapalania okien. */
   peaks: Map<string, number>
+  /** Id obiektów zepsutych w tym kroku. */
+  failed: ReadonlySet<string>
 }
 
 export interface SceneControls {
@@ -213,7 +215,7 @@ export function createEstateScene(host: HTMLDivElement, estate: EstateConfig,
         const { latitude, longitude } = estate.location
         const sky = applySky(sunPosition(moment.step.time, latitude, longitude))
         energy.setFlows(moment.flows, moment.maxKw)
-        assets.apply(assetLooks(estate.assets, moment.step, sky.daylight, moment.peaks, moment.maxKw))
+        assets.apply(assetLooks(estate.assets, moment.step, sky.daylight, moment.peaks, moment.maxKw, moment.failed))
       }
       draw()
     },

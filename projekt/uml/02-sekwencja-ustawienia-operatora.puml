@@ -7,6 +7,7 @@ participant "OperatorControls\n(sekcja formularza)" as Controls
 participant "operatorSettings.ts\n(czyste funkcje)" as Logic
 participant "useSimulationSession\n(wspólne zapytanie)" as Session
 participant "PanelView\n(wyniki)" as Panel
+participant "chartOptions.ts\n(wykresy ECharts)" as Charts
 participant "WebServer +\nSimulationService\n(vpp-app)" as Server
 participant "SettingsValidator\n(vpp-app)" as Validator
 participant "Simulation\n(vpp-engine)" as Engine
@@ -47,7 +48,15 @@ else ustawienia poprawne
         Session --> Panel : nowy wynik
         Panel -> Logic : settingsCaption(result.settings, assets)
         Logic --> Panel : „magazyn: ładuj teraz · awaria: Wiatrak 14:00–18:00”
-        note right of Panel : opis z odpowiedzi serwera –\nformularz mógł się już zmienić
+        note right of Panel : ustawienia z odpowiedzi serwera –\nformularz mógł się już zmienić
+        Panel -> Logic : outageBands(outages, etykiety kwadransów, assets)
+        Logic --> Panel : rozłączne pasy: od–do i nazwy zepsutych elementów
+        Panel -> Charts : fitBandLabels(pasy, liczba kroków, miejsce na podpis)
+        Charts --> Panel : pasy bez podpisów, które by się nałożyły
+        Panel -> Charts : powerChart(serie, kolory, pasy, exportLimitKw)
+        Charts --> Panel : moc osiedla z pasami awarii i linią limitu
+        Panel -> Charts : batteryChart(serie, kolory, pasy awarii magazynu)
+        Charts --> Panel : wykres magazynu
     end
 end
 

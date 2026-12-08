@@ -7,6 +7,7 @@ participant WebServer as API
 participant EstateView as View
 participant TimeBar as Bar
 participant "network.ts / flows.ts" as Flows
+participant "operatorSettings.ts" as Settings
 participant EstateScene as Component
 participant "renderer.ts" as Scene
 participant "energyLayer.ts" as Energy
@@ -37,7 +38,13 @@ note right of Flows
   bursztyn (import), fiolet (magazyn)
 end note
 Flows --> View : Map<idKabla, CableFlow>
-View -> Component : moment = krok, przepływy, maxKw, szczyty zużycia
+View -> Settings : failedAssets(result.settings.outages,\netykieta kwadransu)
+note right of Settings
+  przedział [od, do), koniec 00:00 = koniec doby –
+  ta sama zasada co AssetOutage.isActiveAt
+end note
+Settings --> View : id zepsutych obiektów
+View -> Component : moment = krok, przepływy, maxKw,\nszczyty zużycia, zepsute obiekty
 Component -> Scene : setMoment(moment)
 Scene -> Sky : sunPosition(czas kroku, szer., dł.)
 Sky --> Scene : wysokość i azymut słońca
@@ -46,12 +53,13 @@ Sky --> Scene : kolor nieba, światło słońca i księżyca,\njasność dnia (d
 Scene -> Scene : niebo, mgła, kierunek słońca i cienie
 Scene -> Energy : setFlows(flows, maxKw)
 Energy -> Energy : kolor i poświata rury,\nliczba i prędkość punktów
-Scene -> Assets : assetLooks(zasoby, krok, daylight, szczyty, maxKw)
+Scene -> Assets : assetLooks(zasoby, krok, daylight,\nszczyty, maxKw, zepsute)
 note right of Assets
   panele: produkcja / moc szczytowa
   okna: po zmroku, zużycie / szczyt doby
   wirnik: produkcja / moc znamionowa
   słupek: SoC / pojemność, przyłącze: gridKw
+  awaria: panele, łopaty albo magazyn na czerwono
 end note
 Scene -> Assets : apply(wygląd)
 
@@ -69,7 +77,9 @@ loop co 1000 / prędkość ms
   App -> View : index
   View -> Flows : cableFlows(network, steps[index])
   View -> Component : moment
-  View -> View : „moc teraz” wybranego obiektu
+  View -> Settings : outageStatus(obiekt, awarie, etykieta)
+  Settings --> View : np. „awaria paneli 10:00–14:00”
+  View -> View : „moc teraz” i stan wybranego obiektu
 end
 Operator -> Bar : suwak
 Bar -> App : selectStep(wybrany kwadrans)

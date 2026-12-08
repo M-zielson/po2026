@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import estateJson from '../../data/estate.json'
 import {
-  addOutage, changeOutage, clearSettings, comparisonRequest, OUTAGE_STARTS, outageAssets, outageEnds,
-  parseExportLimit, removeOutage, settingsCaption,
+  addOutage, changeOutage, clearSettings, comparisonRequest, failedAssets, OUTAGE_STARTS, outageAssets, outageBands,
+  outageEnds, outageStatus, parseExportLimit, removeOutage, settingsCaption,
 } from './operatorSettings'
 import type { AssetConfig, AssetOutage, SimulationRequest } from './types'
 
@@ -37,10 +37,10 @@ describe('lista awarii', () => {
     expect(outageAssets(noPv).map(a => a.id)).toEqual(expect.arrayContaining(['block-2', 'wind-1', 'battery']))
   })
 
-  it('pierwsza dodana awaria to wiatrak, następna to inny element', () => {
+  it('pierwsza dodana awaria to panele bloku w południe, następna to inny element', () => {
     const one = addOutage([], assets)
-    expect(one).toEqual([wind])
-    expect(addOutage(one, assets).map(o => o.assetId)).toEqual(['wind-1', 'block-1'])
+    expect(one).toEqual([{ assetId: 'block-1', from: '10:00', to: '14:00' }])
+    expect(addOutage(one, assets).map(o => o.assetId)).toEqual(['block-1', 'block-2'])
   })
 
   it('gdy każdy element ma awarię, nowa trafia na pierwszy, a osiedle z samą siecią jej nie dostaje', () => {
@@ -68,6 +68,60 @@ describe('lista awarii', () => {
 
   it('awaria do końca doby zostaje do końca doby po zmianie początku', () => {
     expect(changeOutage([{ ...wind, to: '00:00' }], 0, { from: '22:00' })[0].to).toBe('00:00')
+  })
+})
+
+describe('awarie w kwadransach doby', () => {
+  const block: AssetOutage = { assetId: 'block-1', from: '10:00', to: '14:00' }
+
+  it.each([
+    ['13:45', []], ['14:00', ['wind-1']], ['17:45', ['wind-1']], ['18:00', []],
+  ])('początek się wlicza, koniec nie: %s → %j', (label, failed) => {
+    expect([...failedAssets([wind], label)]).toEqual(failed)
+    // serwer odsyła godziny z sekundami
+    expect([...failedAssets([{ ...wind, from: '14:00:00', to: '18:00:00' }], label)]).toEqual(failed)
+  })
+
+  it('koniec 00:00 to koniec doby, a 00:00–00:00 to cała doba', () => {
+    expect(outageBands([{ ...wind, to: '00:00:00' }], OUTAGE_STARTS, assets)).toEqual([{ first: 56, last: 95, names: ['Wiatrak'] }])
+    expect(outageBands([{ ...wind, from: '00:00', to: '00:00' }], OUTAGE_STARTS, assets)[0]).toMatchObject({ first: 0, last: 95 })
+  })
+
+  it('bez awarii nie ma pasów', () => {
+    expect(outageBands([], OUTAGE_STARTS, assets)).toEqual([])
+  })
+
+  it('awarie w tych samych godzinach to jeden pas z dwiema nazwami', () => {
+    expect(outageBands([block, { ...block, assetId: 'battery' }], OUTAGE_STARTS, assets))
+      .toEqual([{ first: 40, last: 55, names: ['Blok 1 (panele)', 'Magazyn energii'] }])
+  })
+
+  it('awarie częściowo wspólne i stykające się dają rozłączne pasy', () => {
+    expect(outageBands([block, { ...wind, from: '12:00', to: '16:00' }], OUTAGE_STARTS, assets)).toEqual([
+      { first: 40, last: 47, names: ['Blok 1 (panele)'] },
+      { first: 48, last: 55, names: ['Blok 1 (panele)', 'Wiatrak'] },
+      { first: 56, last: 63, names: ['Wiatrak'] },
+    ])
+  })
+
+  it('zmiana czasu na letni: godziny 02:xx nie ma, więc awaria tylko w niej nie ma pasa', () => {
+    const labels = OUTAGE_STARTS.filter(label => !label.startsWith('02'))
+    expect(outageBands([{ ...wind, from: '02:00', to: '03:00' }], labels, assets)).toEqual([])
+    expect(outageBands([{ ...wind, from: '01:00', to: '04:00' }], labels, assets)).toEqual([{ first: 4, last: 11, names: ['Wiatrak'] }])
+  })
+
+  it('zmiana czasu na zimowy: awaria w powtórzonej godzinie trwa za każdym razem', () => {
+    const second = ['02:00 (2)', '02:15 (2)', '02:30 (2)', '02:45 (2)']
+    const labels = [...OUTAGE_STARTS.slice(0, 12), ...second, ...OUTAGE_STARTS.slice(12)]
+    expect(outageBands([{ ...wind, from: '02:00', to: '02:30' }], labels, assets).map(b => [b.first, b.last])).toEqual([[8, 9], [12, 13]])
+  })
+
+  it('stan obiektu: w budynku awaria paneli, poza godzinami awarii brak stanu', () => {
+    const asset = (id: string) => assets.find(a => a.id === id)!
+    expect(outageStatus(asset('block-1'), [block, wind], '10:00')).toBe('awaria paneli 10:00–14:00')
+    expect(outageStatus(asset('wind-1'), [block, { ...wind, to: '00:00:00' }], '23:45')).toBe('awaria 14:00–24:00')
+    expect(outageStatus(asset('block-1'), [block, wind], '14:00')).toBeNull()
+    expect(outageStatus(asset('block-2'), [block, wind], '10:00')).toBeNull()
   })
 })
 

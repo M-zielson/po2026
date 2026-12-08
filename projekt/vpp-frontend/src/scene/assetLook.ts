@@ -9,6 +9,8 @@ export type BatteryMode = 'charge' | 'discharge' | 'idle'
 export type GridMode = 'import' | 'export' | 'idle'
 
 export interface AssetLook {
+  /** Awaria w tym kwadransie: panele budynku, łopaty wiatraka albo bryła magazynu świecą na czerwono. */
+  failed: boolean
   /** Świecenie paneli 0–1: produkcja / moc szczytowa paneli. */
   pvGlow: number
   /** Odsetek zapalonych okien 0–1 (tylko po zmroku, rośnie ze zużyciem budynku). */
@@ -43,9 +45,10 @@ export function consumptionPeaks(steps: StepResult[]): Map<string, number> {
  * @param daylight 0 – noc, 1 – dzień (z {@link skyLook}); okna świecą tylko po zmroku
  * @param peaks największe zużycie obiektów w dobie ({@link consumptionPeaks})
  * @param maxKw największa moc na kablu w dobie – skala świecenia przyłącza
+ * @param failed id obiektów zepsutych w tym kroku (failedAssets z operatorSettings.ts)
  */
 export function assetLooks(assets: AssetConfig[], step: StepResult, daylight: number,
-  peaks: Map<string, number>, maxKw: number): Map<string, AssetLook> {
+  peaks: Map<string, number>, maxKw: number, failed: ReadonlySet<string>): Map<string, AssetLook> {
   const flows = new Map(step.flows.map((flow) => [flow.assetId, flow]))
   const capacity = assets.filter((a) => a.type === 'BATTERY').reduce((sum, a) => sum + a.capacityKwh, 0)
   const darkness = 1 - clamp01(daylight)
@@ -55,7 +58,7 @@ export function assetLooks(assets: AssetConfig[], step: StepResult, daylight: nu
     const flow = flows.get(asset.id)
     const production = flow?.productionKw ?? 0
     const consumption = flow?.consumptionKw ?? 0
-    const look: AssetLook = { pvGlow: 0, windowsLit: 0, rotorRps: 0 }
+    const look: AssetLook = { failed: failed.has(asset.id), pvGlow: 0, windowsLit: 0, rotorRps: 0 }
 
     switch (asset.type) {
       case 'APARTMENT_BLOCK':

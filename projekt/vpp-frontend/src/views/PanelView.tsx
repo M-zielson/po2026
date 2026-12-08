@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
 import { batteryWasActive, type ChartSeries } from '../chartData'
-import { batteryChart, conditionsChart, DARK, LIGHT, powerChart } from '../chartOptions'
+import { BAND_LABEL_STEPS, batteryChart, conditionsChart, DARK, fitBandLabels, LIGHT, powerChart } from '../chartOptions'
 import { Chart } from '../components/Chart'
 import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
 import { OperatorControls } from '../components/OperatorControls'
-import { settingsCaption } from '../operatorSettings'
+import { outageBands, settingsCaption } from '../operatorSettings'
 import type { SimulationSession } from '../simulationSession'
 import { priceCaption, priceFallbackNotice } from '../prices'
-import type { EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
-import { usePrefersDark } from '../usePrefersDark'
+import type { AssetOutage, EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
+import { useMediaQuery, usePrefersDark } from '../useMediaQuery'
 
 /** Panel operatora: wybór dnia, pogody, cen i strategii, sterowanie i awarie, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
 export function PanelView({ estate, session, series }: {
@@ -20,20 +20,25 @@ export function PanelView({ estate, session, series }: {
   const { request, setRequest, response, loading, error, run, shownRequest, index, selectStep } = session
   const { date, weather, prices, strategy } = request
   const colors = usePrefersDark() ? DARK : LIGHT
-  const charts = useMemo(
-    () =>
-      series && {
-        power: powerChart(series, colors),
-        battery: batteryChart(series, colors),
-        conditions: conditionsChart(series, colors),
-      },
-    [series, colors],
-  )
+  const labelSteps = useMediaQuery('(max-width: 1100px)') ? BAND_LABEL_STEPS.narrow : BAND_LABEL_STEPS.wide
+  // Z odpowiedzi, nie z formularza: formularz mógł się zmienić od ostatniego „Symuluj”.
+  const settings = response?.result.settings
+  const charts = useMemo(() => {
+    if (!series || !settings) return null
+    const { outages, exportLimitKw } = settings
+    const isBattery = (id: string) => estate.assets.some(asset => asset.id === id && asset.type === 'BATTERY')
+    const bands = (shown: AssetOutage[]) =>
+      fitBandLabels(outageBands(shown, series.labels, estate.assets), series.labels.length, labelSteps)
+    return {
+      power: powerChart(series, colors, bands(outages), exportLimitKw),
+      battery: batteryChart(series, colors, bands(outages.filter(outage => isBattery(outage.assetId)))),
+      conditions: conditionsChart(series, colors),
+    }
+  }, [series, settings, colors, estate, labelSteps])
 
   const shownDate = response?.result.timeline.date
   const fallback = response && priceFallbackNotice(response.priceSource)
-  // Z odpowiedzi, nie z formularza: formularz mógł się zmienić od ostatniego „Symuluj”.
-  const applied = response && settingsCaption(response.result.settings, estate.assets)
+  const applied = settings && settingsCaption(settings, estate.assets)
 
   return (
     <section className="panel">

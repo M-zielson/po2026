@@ -72,6 +72,21 @@ export function powerTicks(maxKw: number): number[] {
   return Array.from({ length: Math.floor(maxKw / 100) }, (_, i) => 100 * (i + 1))
 }
 
+/**
+ * Wartości z podpisem na skali kosztu [zł]: okrągłe, najwyżej pięć odstępów. Zero jest zawsze, a pierwsza i ostatnia
+ * wartość obejmują cały koszt, także ujemny (osiedle zarabia na eksporcie).
+ */
+export function costTicks(costs: number[]): number[] {
+  const low = Math.min(0, ...costs)
+  const high = Math.max(0, ...costs)
+  const span = Math.max(high - low, 1)
+  const power = 10 ** Math.floor(Math.log10(span / 4))
+  const step = power * ([1, 2, 5].find(factor => span / (power * factor) <= 4) ?? 10)
+  const first = -roundUp(-low, step) / step
+  const last = Math.max(roundUp(high, step) / step, first + 1)
+  return Array.from({ length: Math.round(last - first) + 1 }, (_, i) => (Math.round(first) + i) * step)
+}
+
 // ---------- kształty ----------
 
 type Scale = (value: number) => number

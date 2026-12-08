@@ -29,6 +29,7 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Przebudowa panelu: wynik na żywo bez „Symuluj”, różnica do ustawień domyślnych z przyczyną | B | [46](https://github.com/M-zielson/po2026/pull/46) |
 | Przebudowa panelu: oś doby zamiast trzech wykresów, dziennika i paska czasu | B | [47](https://github.com/M-zielson/po2026/pull/47) |
 | Jeden ekran: makieta nad osią doby, obok koszt i ustawienia | B | [48](https://github.com/M-zielson/po2026/pull/48) |
+| Porównanie strategii na żywo i na wspólnej osi czasu, układ na telefon | B | [48](https://github.com/M-zielson/po2026/pull/48) |
 
 ## Decyzje
 
@@ -41,7 +42,8 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
   i wiatraka. Bilans energii zgadza się wtedy w każdym kroku.
 - **Awaria magazynu ma pierwszeństwo** przed trybem „ładuj teraz”. Energia w magazynie nie zmienia się do końca awarii.
 - **Przyłącze sieci nie może się zepsuć.** Bez sieci osiedle nie zbilansuje doby, a pracy wyspowej nie modelujemy.
-- **Porównanie strategii przejmuje z widoku „Doba” awarie i limit, ale nie tryb magazynu**, bo zastąpiłby on decyzje obu strategii.
+- **Porównanie strategii ma wspólne z widokiem „Doba” ustawienia oprócz trybu magazynu**, bo zastąpiłby on decyzje
+  obu strategii. Osobny formularz pozwalał porównywać inny dzień niż ten na głównym ekranie.
 - **Kolor znaczy wszędzie to samo.** Oś, dziennik i makieta biorą kolory z jednego pliku (`palette.ts`),
   a czerwony jest tylko dla awarii i błędów. Wcześniej czerwony był też pobór z sieci.
 - **Oś i makieta pokazują ustawienia z wyniku**, a nie z formularza. Po błędzie obliczeń na ekranie zostaje
@@ -56,6 +58,9 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
   Pasek czasu zniknął, bo tę samą rolę ma oś, a dane techniczne obiektów przeszły do rozwijanej tabeli.
 - **Kółko i palec w pionie przewijają stronę także nad makietą.** Na osobnym widoku mogły przybliżać i przechylać kamerę,
   ale na głównym ekranie blokowałyby przewijanie. Makietę przybliżają przyciski, Ctrl z kółkiem i dwa palce.
+- **Jedna oś czasu w obu widokach zamiast biblioteki wykresów.** Porównanie używa tej samej osi co doba, z tą samą godziną.
+  ECharts rysował już tylko dwa wykresy, które na telefonie były nieczytelne, więc zniknął z projektu.
+- **Na telefonie koszt jest pod osią, tuż nad ustawieniami.** Nad makietą znikałby z ekranu w chwili zmiany ustawień.
 - **Przyczynę różnicy w koszcie strona podaje tylko wtedy, gdy wynika z liczb.** Gdy import i eksport zmieniły koszt
   podobnie, zdania nie ma i wystarczają różnice przy liczbach.
 
@@ -153,7 +158,12 @@ Po poprawkach odtwarzania (PR 43) `mvn -B clean verify` z JaCoCo też przechodzi
 - [ ] Przy odtwarzaniu pionowa linia przesuwa się przez wszystkie wiersze osi, a wartości po lewej się zmieniają.
 - [ ] Czas na osi da się zmienić kliknięciem, przeciągnięciem i strzałkami; makieta pokazuje od razu tę samą godzinę.
 - [ ] Dwie awarie wiatraka, 10:00–14:00 i 12:00–16:00, kończą się komunikatem o nachodzeniu. Poprzedni wynik zostaje na ekranie.
-- [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł.
+- [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł,
+      bo cenowa kupuje z sieci o 204,0 kWh więcej. Wynik pojawia się bez naciskania przycisku.
+- [ ] Porównanie tego dnia na cenach syntetycznych: cenowa tańsza o 41,62 zł po korekcie o magazyn.
+- [ ] Awaria, limit i godzina wybrane w widoku „Doba” są też w porównaniu, a zmiana dnia w porównaniu zmienia go w „Dobie”.
+- [ ] Na telefonie oba widoki mieszczą się na szerokość, bez przewijania w bok.
+- [ ] Po przewinięciu strony w dół nic nie zasłania dziennika i tabeli „Obiekty osiedla”.
 - [ ] **Pobierz CSV** zapisuje dobę z ekranu razem z dziennikiem.
 - [ ] `java -jar vpp-app/target/vpp-app.jar --date 2025-06-21` podaje w konsoli koszt 344,07 zł, taki jak na stronie.
 

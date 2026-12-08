@@ -1,8 +1,8 @@
 import type { SimulationResult } from './types'
 
 /**
- * Dane osi doby i wykresów wyliczone z wyniku symulacji – po jednej wartości na krok doby.
- * Czyste funkcje bez Reacta i ECharts, więc łatwo je przetestować.
+ * Dane osi doby i porównania wyliczone z wyniku symulacji – po jednej wartości na krok doby.
+ * Czyste funkcje bez Reacta, więc łatwo je przetestować.
  */
 export interface ChartSeries {
   /** Czas lokalny osiedla „HH:mm”; powtórzona godzina przy zmianie czasu dostaje dopisek „(2)”. */
@@ -58,6 +58,14 @@ export function sameLocalTime(labels: string[], label: string): number {
   const time = label.slice(0, 5)
   const next = labels.findIndex(other => other.slice(0, 5) >= time)
   return next >= 0 ? next : Math.max(labels.length - 1, 0)
+}
+
+/** Długość kroku z zapisu ISO-8601 (PT15M, PT1H) w godzinach. */
+export function stepHours(duration: string): number {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(duration)
+  if (!match) throw new Error(`Nieobsługiwana długość kroku: ${duration}`)
+  const [, h = '0', m = '0', s = '0'] = match
+  return Number(h) + Number(m) / 60 + Number(s) / 3600
 }
 
 export function toChartSeries(result: SimulationResult): ChartSeries {

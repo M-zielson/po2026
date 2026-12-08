@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { stepLabels, toChartSeries } from './chartData'
 import {
-  areaPath, hourTicks, latestEvents, linePath, nextGesture, placeEvents, powerRange, powerTicks, priceRange, runsWhere, stepAfterKey,
+  areaPath, costTicks, hourTicks, latestEvents, linePath, nextGesture, placeEvents, powerRange, powerTicks, priceRange, runsWhere, stepAfterKey,
   stepAreaPath, stepAt, stepPath,
 } from './dayAxis'
 import type { EventRow } from './eventLog'
@@ -95,6 +95,24 @@ describe('czas na osi', () => {
     expect(after(0)).toEqual([1, 0, 4, 0, 0, 91])
     expect(after(91)).toEqual([91, 90, 91, 87, 0, 91])
     expect(stepAfterKey('Tab', 48, 92)).toBeNull()
+  })
+})
+
+describe('skala kosztu', () => {
+  it('ma okrągłe wartości od zera i obejmuje cały koszt', () => {
+    expect(costTicks([0, 120, 432.25])).toEqual([0, 200, 400, 600])
+    expect(costTicks([3, 7.9])).toEqual([0, 2, 4, 6, 8])
+  })
+
+  it('schodzi poniżej zera, gdy osiedle zarabia', () => {
+    expect(costTicks([-130, 40])).toEqual([-150, -100, -50, 0, 50])
+    expect(costTicks([-30, -80])).toEqual([-80, -60, -40, -20, 0])
+  })
+
+  it('działa też dla samych zer', () => {
+    const ticks = costTicks([0, 0])
+    expect(ticks[0]).toBe(0)
+    expect(ticks.at(-1)).toBeGreaterThan(0)
   })
 })
 

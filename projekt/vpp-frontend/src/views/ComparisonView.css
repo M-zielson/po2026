@@ -1,0 +1,27 @@
+/* Układ, wynik i ustawienia są wspólne z „Dobą” (DayView.css), a oś to TimeAxis.css. */
+
+.comparison .day-main > .results { display: grid; gap: 12px; }
+
+.comparison-table { width: 100%; border: 1px solid var(--border); font-size: .95rem; }
+.comparison-table th, .comparison-table td { padding: 5px 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.comparison-table tbody tr:last-child > * { border-bottom: 0; }
+.comparison-table thead tr > * { vertical-align: top; white-space: nowrap; }
+.comparison-table th { font-weight: 500; }
+.comparison-table th[scope='row'] { text-align: left; }
+.comparison-table th .swatch { display: inline-block; margin-right: 7px; }
+.comparison-table td { white-space: nowrap; }
+.comparison-table td.better { font-weight: 600; background: var(--track); }
+.row-hint { font-size: .75rem; font-weight: 400; }
+
+.comparison-logs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
+.comparison-logs h3 { margin: 10px 8px 0; font-size: .9rem; font-weight: 600; }
+
+@media (max-width: 999px) {
+  .day.comparison { grid-template: 'result' 'settings' 'main' 'more' / minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .comparison-table { font-size: .82rem; }
+  .comparison-table th, .comparison-table td { padding: 5px 4px; }
+  .comparison-table thead tr > * { white-space: normal; }
+  .comparison-table th .swatch { display: block; margin: 0 0 3px auto; }
+}

@@ -111,7 +111,7 @@ export function calculate(request: SimulationRequest, baseline: SimulationRespon
   }
 }
 
-function toCalculationError(e: unknown): CalculationError {
+export function toCalculationError(e: unknown): CalculationError {
   return {
     message: e instanceof Error ? e.message : String(e),
     canRetry: !(e instanceof ApiError && e.status === 400),

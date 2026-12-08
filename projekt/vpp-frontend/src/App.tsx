@@ -1,13 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, getDays, getEstate } from './api'
 import { hashFor, VIEWS, viewFromHash, type View } from './navigation'
 import type { DayRange, EstateConfig } from './types'
+import { ComparisonView } from './views/ComparisonView'
 import { DayView } from './views/DayView'
 import { useComparison } from './comparisonSession'
 import { useSimulationSession } from './simulationSession'
-
-// Porównanie ma wykresy ECharts; wczytują się dopiero po jego otwarciu.
-const ComparisonView = lazy(() => import('./views/ComparisonView').then((module) => ({ default: module.ComparisonView })))
 
 /** Aktualny widok z adresu (#/doba, #/porownanie); zmienia się razem z adresem. */
 function useHashView(): View {
@@ -40,12 +38,10 @@ function useSetup(): { setup: Setup | null; error: string | null } {
 function SimulationViews({ estate, days, view }: Setup & { view: View }) {
   // Stan żyje nad widokami: ustawienia, kwadrans, obiekt i wynik porównania zostają po przełączeniu zakładek.
   const session = useSimulationSession()
-  const comparison = useComparison()
+  const comparison = useComparison(session.request, view === 'porownanie')
   const [assetId, selectAsset] = useState<string | null>(estate.assets[0]?.id ?? null)
   return view === 'porownanie'
-    ? <Suspense fallback={<p>Wczytywanie porównania…</p>}>
-        <ComparisonView estate={estate} days={days} comparison={comparison} initial={session.request} />
-      </Suspense>
+    ? <ComparisonView estate={estate} days={days} session={session} comparison={comparison} />
     : <DayView estate={estate} days={days} session={session} assetId={assetId} onSelectAsset={selectAsset} />
 }
 
@@ -66,7 +62,7 @@ export function App() {
         </nav>
       </header>
 
-      <main className={`view-${view}`}>
+      <main>
         {error && <p className="error">Nie udało się wczytać osiedla: {error}</p>}
         {!error && !setup && <p>Wczytywanie osiedla…</p>}
         {setup && <SimulationViews {...setup} view={view} />}

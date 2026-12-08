@@ -75,11 +75,14 @@ end
 
 == Porównanie strategii ==
 Operator -> Compare : zakładka „Porównanie strategii”
-Compare -> Logic : comparisonRequest(ustawienia doby)
+Session --> Compare : to samo zapytanie i kwadrans
+Compare -> Logic : comparisonRequest(zapytanie)
 note right of Logic
   Awarie i limit przechodzą, tryb magazynu nie:
   zastąpiłby decyzje obu strategii.
 end note
 Logic --> Compare : dzień, pogoda, ceny, awarie, limit
+Operator -> Compare : zmiana dnia, awarii albo limitu
+Compare -> Session : setRequest(): zmiana działa też w widoku doby
 @enduml
 

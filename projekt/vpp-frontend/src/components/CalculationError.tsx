@@ -1,22 +1,26 @@
-import { STRATEGY_LABEL } from '../comparison'
 import { settingsCaption } from '../operatorSettings'
-import type { SimulationSession } from '../simulationSession'
-import type { AssetConfig } from '../types'
+import type { CalculationError as Problem } from '../simulationSession'
+import type { AssetConfig, SimulationResponse } from '../types'
 
 /** Błąd obliczeń: co się stało, jakiej doby dotyczy wynik, który został na ekranie, i ponowna próba. */
-export function CalculationError({ session, assets }: { session: SimulationSession; assets: AssetConfig[] }) {
-  const { error, response, retry } = session
+export function CalculationError({ error, shown, strategy, assets, onRetry }: {
+  error: Problem | null
+  /** Poprzedni wynik, który nadal widać; null = nie ma żadnego. */
+  shown: SimulationResponse | null
+  /** Np. „strategia cenowa” albo „obie strategie”. */
+  strategy: string
+  assets: AssetConfig[]
+  onRetry: () => void
+}) {
   if (!error) return null
-  const shown = response?.result
-  const caption = shown && settingsCaption(shown.settings, assets)
+  const caption = shown && settingsCaption(shown.result.settings, assets)
   return (
     <div className="calculation-error" role="alert">
       <p className="error">{error.message}</p>
       {shown && <p>
-        Widzisz poprzedni wynik: doba {shown.timeline.date}, strategia {STRATEGY_LABEL[shown.settings.strategy]}
-        {caption && `, ${caption}`}.
+        Widzisz poprzedni wynik: doba {shown.result.timeline.date}, {strategy}{caption && `, ${caption}`}.
       </p>}
-      {error.canRetry && <button type="button" onClick={retry}>Spróbuj ponownie</button>}
+      {error.canRetry && <button type="button" onClick={onRetry}>Spróbuj ponownie</button>}
     </div>
   )
 }

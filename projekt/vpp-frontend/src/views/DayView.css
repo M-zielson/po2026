@@ -1,7 +1,5 @@
 /* ---------- układ: wynik i ustawienia po lewej, makieta nad osią po prawej ---------- */
 
-.view-doba { max-width: 1440px; padding-top: 12px; }
-
 .day {
   display: grid;
   grid-template: 'result main' auto 'settings main' 1fr 'more more' auto / 336px minmax(0, 1fr);
@@ -9,8 +7,7 @@
 }
 .day-result { grid-area: result; }
 .day-settings { grid-area: settings; display: grid; align-content: start; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
-/* Długa lista awarii przewija się obok makiety, która zostaje na ekranie. */
-.day-main { grid-area: main; position: sticky; top: 12px; display: grid; align-self: start; gap: 12px; min-width: 0; }
+.day-main { grid-area: main; display: grid; align-self: start; gap: 12px; min-width: 0; }
 .day-more { grid-area: more; min-width: 0; }
 
 /* ---------- wynik ---------- */
@@ -80,15 +77,18 @@
 .asset-table button { height: auto; padding: 4px 0; border: 0; background: none; text-decoration: underline; }
 .table-scroll { overflow-x: auto; }
 
-/* ---------- jedna kolumna: wynik, makieta, oś, ustawienia ---------- */
+/* ---------- jedna kolumna: makieta, oś, wynik, ustawienia; koszt tuż nad ustawieniami, więc od razu widać ich skutek ---------- */
 
 @media (max-width: 999px) {
-  .day { grid-template: 'result' 'main' 'settings' 'more' / minmax(0, 1fr); }
-  .day-main { position: static; }
+  .day { grid-template: 'main' 'result' 'settings' 'more' / minmax(0, 1fr); }
   .day-settings { max-width: 440px; }
   .day-summary .summary-reason { min-height: 0; }
 }
 @media (max-width: 600px) {
-  .view-doba { padding: 12px; }
   .estate-stage { height: 300px; }
+}
+/* Najwęższe telefony: trzy tryby magazynu w jednym wierszu i przyciski makiety obok legendy. */
+@media (max-width: 360px) {
+  .day-settings .switch div:has(label:nth-child(3)) span { padding-inline: 5px; font-size: .88rem; }
+  .scene-tools button { min-width: 32px; padding: 0 7px; font-size: .8rem; }
 }

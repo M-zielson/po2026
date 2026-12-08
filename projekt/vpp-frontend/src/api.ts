@@ -47,11 +47,12 @@ export function simulate(body: SimulationRequest, fetchFn: Fetch = fetch, signal
 }
 
 /** POST /api/compare – ta sama doba policzona strategią regułową i cenową; pole strategy jest pomijane. */
-export function compare(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<ComparisonResponse> {
+export function compare(body: SimulationRequest, fetchFn: Fetch = fetch, signal?: AbortSignal): Promise<ComparisonResponse> {
   return request<ComparisonResponse>(fetchFn, '/api/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
 }
 

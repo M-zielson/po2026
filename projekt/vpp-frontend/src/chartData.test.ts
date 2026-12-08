@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localTimeLabel, toChartSeries } from './chartData'
+import { localTimeLabel, stepHours, toChartSeries } from './chartData'
 import type { SimulationResult, StepResult } from './types'
 
 const ZONE = 'Europe/Warsaw'
@@ -85,5 +85,14 @@ describe('serie osi doby i wykresów', () => {
     expect(s.productionKw).toEqual([0, 60])
     expect(s.consumptionKw).toEqual([20, 25])
     expect(s.pricePlnPerKwh).toEqual([0.6, 0.6])
+  })
+})
+
+describe('długość kroku', () => {
+  it('z zapisu ISO-8601 w godzinach', () => {
+    expect(stepHours('PT15M')).toBe(0.25)
+    expect(stepHours('PT1H')).toBe(1)
+    expect(stepHours('PT1H30M')).toBe(1.5)
+    expect(() => stepHours('P1D')).toThrow('P1D')
   })
 })

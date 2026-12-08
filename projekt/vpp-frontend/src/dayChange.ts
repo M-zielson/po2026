@@ -1,4 +1,4 @@
-import { stepHours } from './comparison'
+import { stepHours } from './chartData'
 import { formatKwh, formatPln } from './format'
 import { clearSettings } from './operatorSettings'
 import type { SimulationRequest, SimulationResponse } from './types'

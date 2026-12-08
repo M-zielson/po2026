@@ -18,6 +18,7 @@
 /* ---------- wartości po lewej ---------- */
 
 .axis-values { align-self: center; padding: 4px 16px 4px 0; font-size: .9rem; }
+.axis-title { margin-bottom: 2px; }
 .axis-value { display: flex; align-items: center; gap: 7px; }
 .axis-value span { color: var(--muted); }
 .axis-value b { margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -43,6 +44,8 @@
 .axis-plot path.export { fill: var(--export); }
 .battery.area { fill: var(--battery); }
 .battery.line { stroke: var(--battery); }
+.axis-plot .rule-strategy.line { stroke: var(--rule-strategy); stroke-width: 4; }
+.price-strategy.line { stroke: var(--price-strategy); }
 .price.negative { fill: var(--text); opacity: .3; }
 
 .axis-plot .axis-hour-line { top: 0; bottom: 0; width: 1px; background: var(--border); opacity: .55; }
@@ -87,6 +90,7 @@
   .day-axis { --values: 0px; --scale: 26px; padding: 12px; }
   .axis-row { grid-template-columns: minmax(0, 1fr); }
   .axis-values { display: flex; flex-wrap: wrap; gap: 0 16px; padding: 5px 0 3px; font-size: .85rem; }
+  .axis-title { flex: 1 0 100%; }
   .axis-value b { margin-left: 0; }
   .axis-values p { min-height: 0; text-align: left; line-height: 1.45; }
 }

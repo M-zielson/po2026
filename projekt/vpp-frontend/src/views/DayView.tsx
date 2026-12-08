@@ -54,7 +54,8 @@ export function DayView({ estate, days, session, assetId, onSelectAsset }: {
   return (
     <div className="day">
       <div className="day-result">
-        <CalculationError session={session} assets={estate.assets} />
+        <CalculationError error={session.error} shown={response} assets={estate.assets} onRetry={session.retry}
+          strategy={`strategia ${STRATEGY_LABEL[response?.result.settings.strategy ?? strategy]}`} />
         {!response && loading && <p className="muted">Liczę dobę…</p>}
         {response && <div className={results}>
           <DaySummary metrics={response.metrics} change={change} isDefault={isDefaultDay(response)} />

@@ -50,9 +50,9 @@ body {
 }
 
 main {
-  max-width: 1100px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 16px 24px;
+  padding: 12px 24px;
 }
 
 .muted {
@@ -104,24 +104,6 @@ main {
   cursor: default;
 }
 
-/* Najważniejszy przycisk widoku. */
-button.primary {
-  padding: 0 20px;
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--surface);
-  font-weight: 600;
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  /* podpisy są nad polami, więc pola równamy do dołu */
-  align-items: flex-end;
-  gap: 16px 20px;
-  margin: 16px 0;
-}
-
 .field {
   display: grid;
   gap: 5px;
@@ -166,11 +148,6 @@ td {
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   text-align: left;
-}
-
-.panel h3 {
-  margin: 20px 0 4px;
-  font-size: 1rem;
 }
 
 .note {
@@ -292,57 +269,8 @@ td {
   background: none;
 }
 
-/* ---------- porównanie strategii ---------- */
-
-.comparison-table {
-  width: 100%;
-  margin-top: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.comparison-table th[scope='row'] {
-  font-weight: 500;
-}
-
-.comparison-table td {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.comparison-table thead th {
-  text-align: right;
-}
-
-.comparison-table td.better {
-  font-weight: 600;
-  background: var(--track);
-}
-
-.row-hint {
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-
-.verdict {
-  margin: 12px 0 4px;
-  font-weight: 600;
-}
-
-.comparison-logs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-.comparison-logs h4 {
-  margin: 4px 0;
-  font-size: 0.9rem;
-}
-
-.event-list.compact li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px;
+@media (max-width: 600px) {
+  .app-header { gap: 4px 12px; padding: 8px 12px 0; }
+  .app-header nav a:first-child { margin-left: -12px; }
+  main { padding: 12px; }
 }

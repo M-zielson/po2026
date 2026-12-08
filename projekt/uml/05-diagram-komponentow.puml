@@ -44,7 +44,7 @@ node "JVM: java -jar vpp-app.jar" {
         component "SimulationService" as Service
         component "EngineDaySimulator\n(adapter)" as Adapter
     }
-    component "vpp-engine\n(silnik: budynki, PV, wiatrak,\nmagazyn, strategia regułowa, bilans)" as Engine
+    component "vpp-engine\n(silnik: budynki, PV, wiatrak,\nmagazyn, strategia regułowa i cenowa,\ntryb magazynu, awarie, limit eksportu,\nbilans)" as Engine
     component "vpp-data\n(pogoda, ceny, osiedle,\nmetryki, dziennik zdarzeń, CSV)" as Data
     component "vpp-domain\n(kontrakt: rekordy\ni interfejsy)" as Domain
 }

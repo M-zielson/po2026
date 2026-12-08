@@ -13,8 +13,8 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 
 | Kto | Zakres |
 |---|---|
-| **Michał Zieliński** | silnik symulacji (`vpp-engine`): panele, wiatrak, magazyn, strategie, zdarzenia operatora, pętla symulacji; scena 3D |
-| **Michał Wnęk** | dane i aplikacja (`vpp-data`, `vpp-app`): pogoda z Open-Meteo, ceny, wczytywanie osiedla, metryki, eksport CSV, serwer HTTP; panel operatora |
+| **Michał Zieliński** | silnik symulacji (`vpp-engine`): panele, wiatrak, magazyn, odbiorcy, strategie, wykonanie ustawień operatora, pętla symulacji; makieta 3D: bryły, kamera, wybór obiektu |
+| **Michał Wnęk** | dane i aplikacja (`vpp-data`, `vpp-app`): pogoda z Open-Meteo, ceny RCE z PSE, wczytywanie osiedla, metryki, dziennik zdarzeń, porównanie strategii, eksport CSV, serwer HTTP; panel operatora; na makiecie: przepływ prądu, praca i awarie obiektów, dzień i noc, odtwarzanie doby |
 | wspólnie | kontrakt `vpp-domain`, plik osiedla, diagramy UML, tryb konsolowy |
 
 ## Stan projektu
@@ -22,10 +22,10 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 | Kamień milowy | Cel | Stan |
 |---|---|---|
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
-| M1 Szkielet end-to-end | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ zaimplementowane: PV, profile i bilans; bateria i wiatrak w M2 |
-| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami | 🔄 w toku: gotowe `MetricsCalculator` (KPI doby), `OpenMeteoWeatherProvider` (prawdziwa pogoda), `CachingWeatherProvider` (praca bez internetu), `WebServer` (API), panel operatora z wykresami i kartami KPI; magazyn i wiatrak ze sterowaniem regułowym w silniku; zostaje makieta 3D |
-| M3 Sterowanie i animacja | zmiana strategii, sterowanie magazynem, awarie, animowana scena | ⏳ |
-| M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ |
+| [M1 Szkielet end-to-end](M1-implementation.md) | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ gotowe |
+| [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami, makieta 3D | ✅ gotowe |
+| [M3 Sterowanie i animacja](M3-implementation.md) | zmiana strategii, sterowanie magazynem, awarie, animowana scena | 🔄 funkcje gotowe; zostaje wspólny odbiór według scenariusza i tag `m3` |
+| M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ po odbiorze M3 |
 
 Termin oddania: 27.01.2027.
 
@@ -47,10 +47,10 @@ kontrakt w `vpp-domain`.
 | Moduł | Zawartość | Zależy od |
 |---|---|---|
 | `vpp-domain` | rekordy przepływające między modułami (`EstateConfig`, `OperatorSettings`, `Timeline`, `Conditions`, `StepResult`, `AssetFlow`…) i interfejsy (`WeatherProvider`, `PriceProvider`, `SimulationListener`, `DispatchStrategy`…) | – |
-| `vpp-engine` | modele elementów osiedla, magazyn, strategie sterowania, pętla symulacji | `vpp-domain` |
-| `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii (RCE z PSE, syntetyczne, CSV), wczytywanie osiedla, metryki, eksport CSV | `vpp-domain` |
-| `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP z API (`WebServer`, Javalin); później SSE i serwowanie frontendu | wszystkie powyższe |
-| `vpp-frontend` | strona w przeglądarce: panel operatora i widok osiedla (Vite, React, TypeScript); budowana przez Mavena do jara | API z `vpp-app` |
+| `vpp-engine` | modele elementów osiedla, magazyn, strategie sterowania, awarie i limit eksportu, pętla symulacji | `vpp-domain` |
+| `vpp-data` | pogoda (Open-Meteo, dane syntetyczne), ceny energii (RCE z PSE, syntetyczne, CSV), wczytywanie osiedla, metryki, porównanie strategii, dziennik zdarzeń, eksport CSV | `vpp-domain` |
+| `vpp-app` | tryb konsolowy (`Main`) i serwer HTTP (`WebServer`, Javalin) z API i stroną z `vpp-frontend` | wszystkie powyższe |
+| `vpp-frontend` | strona w przeglądarce: panel operatora, widok osiedla i porównanie strategii (Vite, React, TypeScript); budowana przez Mavena do jara | API z `vpp-app` |
 
 Kontrakt `vpp-domain` zmieniamy tylko osobnym Pull Requestem, który zatwierdzają obaj autorzy.
 
@@ -95,15 +95,88 @@ projekt/
 
 ## Model fizyczny i strategie
 
-Wszystkie generatory dziedziczą po klasie abstrakcyjnej AbstractGenerator (wzorzec Template Method), która w metodzie produceKw(Conditions) sprawdza stan zasobu (RUNNING, FAILED, DISABLED) i przycina wyliczoną moc surową rawPowerKw(Conditions) do przedziału $[0, P_{\text{rated}}]$.1. Panele fotowoltaiczne (SolarPanel)Moc instalacji fotowoltaicznej o powierzchni $A\text{ [m}^2]$ i sprawności znamionowej $\eta$ (co w warunkach standardowych STC: $G_{\text{STC}} = 1000\text{ W/m}^2$, $T_{\text{STC}} = 25^\circ\text{C}$ odpowiada mocy szczytowej $P_{\text{peak}} = A \cdot \eta \cdot 1\text{ kW/m}^2$, zapisanej w pliku osiedla jako pvPeakKw) zależy liniowo od natężenia promieniowania słonecznego $G\text{ [W/m}^2]$ oraz temperatury otoczenia $T\text{ [}^\circ\text{C}]$:$$P_{\text{raw}}(G, T) = A \cdot \eta \cdot \frac{G}{1000} \cdot \left(1 + \gamma \cdot (T - 25)\right) = P_{\text{peak}} \cdot \frac{G}{1000} \cdot \left(1 + \gamma \cdot (T - 25)\right)$$gdzie:$G$ – natężenie promieniowania słonecznego padającego na płaszczyznę panelu $[\text{W/m}^2]$,$T$ – temperatura powietrza $[1^\circ\text{C}]$,$\gamma = -0{,}004\text{ }^\circ\text{C}^{-1}$ ($-0{,}4\% / ^\circ\text{C}$) – temperaturowy współczynnik spadku mocy dla krzemowych modułów PV.Ostateczna moc oddawana przez instalację jest przycinana do mocy znamionowej inwertera / instalacji:$$P_{\text{PV}} = \min\left(P_{\text{peak}}, \max\left(0, P_{\text{raw}}(G, T)\right)\right)$$2. Turbina wiatrowa (WindTurbine)Moc wiatraka o mocy znamionowej $P_{\text{rated}}$ (ratedPowerKw) wyznaczana jest na podstawie prędkości wiatru $v\text{ [m/s]}$ na wysokości gondoli (80 m) zgodnie z przedziałową krzywą mocy:$$P_{\text{wind}}(v) = \begin{cases} 0 & \text{dla } v < v_{\text{cut-in}} \text{ lub } v \ge v_{\text{cut-out}} \\ P_{\text{rated}} \cdot \dfrac{v^3 - v_{\text{cut-in}}^3}{v_{\text{rated}}^3 - v_{\text{cut-in}}^3} & \text{dla } v_{\text{cut-in}} \le v < v_{\text{rated}} \\ P_{\text{rated}} & \text{dla } v_{\text{rated}} \le v < v_{\text{cut-out}} \end{cases}$$Domyślne progi prędkości wiatru wynoszą:$v_{\text{cut-in}} = 3{,}0\text{ m/s}$ – prędkość startu turbiny,$v_{\text{rated}} = 12{,}0\text{ m/s}$ – prędkość osiągania mocy znamionowej,$v_{\text{cut-out}} = 25{,}0\text{ m/s}$ – prędkość awaryjnego odstawienia (hamowania) turbiny przy zbyt silnym wietrze.3. Profile odbiorców (Load)Zużycie energii przez budynki zależy od pory doby i dnia tygodnia, a w przypadku budynków mieszkalnych jest skalowane liczbą lokali (dwellings):Blok mieszkalny (APARTMENT_BLOCK) i dom jednorodzinny (HOUSE): profil bazowy z wyraźnym szczytem porannym ($6\text{:}30\text{--}9\text{:}00$) oraz głównym szczytem wieczornym ($17\text{:}00\text{--}22\text{:}00$), a także podwyższonym zużyciem w chłodne dni.Szkoła (SCHOOL): wysokie zapotrzebowanie w godzinach lekcyjnych ($8\text{:}00\text{--}15\text{:}00$) w dni robocze oraz minimalny pobór bazowy (oświetlenie awaryjne, serwerownia) w nocy i w weekendy.4. Magazyn energii (Battery)Magazyn energii charakteryzuje się pojemnością całkowitą $E_{\text{cap}}$ (capacityKwh), maksymalną mocą ładowania i rozładowania $P_{\text{max}}$ (ratedPowerKw), dopuszczalnym przedziałem stanu naładowania $\text{SoC} \in [\text{SoC}_{\text{min}}, \text{SoC}_{\text{max}}]$ oraz sprawnością całego cyklu (round-trip efficiency) $\eta_{\text{rt}} \in (0, 1]$ (domyślnie $\eta_{\text{rt}} = 0{,}90$). Sprawność rozkładana jest symetrycznie na oba kierunki jako $\eta_{\text{one-way}} = \sqrt{\eta_{\text{rt}}}$:Przycięcie do limitu mocy przekształtnika:
-$$P_{\text{clamped}} = \min\left(P_{\text{max}}, \max\left(-P_{\text{max}}, P_{\text{req}}\right)\right)$$Ładowanie ($P_{\text{clamped}} > 0$):
-Energia, którą można jeszcze bezpiecznie wprowadzić do ogniw, wynosi $\Delta E_{\text{room}} = E_{\text{max}} - E(t)$. Maksymalna moc pobierana z sieci osiedla w kroku $\Delta t$ oraz nowy stan energii w magazynie to:
-$$P_{\text{battery}} = \min\left(P_{\text{clamped}}, \frac{\Delta E_{\text{room}}}{\Delta t \cdot \sqrt{\eta_{\text{rt}}}}\right), \quad E(t + \Delta t) = E(t) + P_{\text{battery}} \cdot \Delta t \cdot \sqrt{\eta_{\text{rt}}}$$Rozładowanie ($P_{\text{clamped}} < 0$):
-Dostępna energia w ogniwach powyżej progu minimalnego wynosi $\Delta E_{\text{avail}} = E(t) - E_{\text{min}}$. Rzeczywista moc oddawana do osiedla (ze znakiem ujemnym) oraz nowy stan energii to:
-$$P_{\text{battery}} = -\min\left(\vert{}P_{\text{clamped}}\vert{}, \frac{\Delta E_{\text{avail}} \cdot \sqrt{\eta_{\text{rt}}}}{\Delta t}\right), \quad E(t + \Delta t) = E(t) - \frac{\vert{}P_{\text{battery}}\vert{} \cdot \Delta t}{\sqrt{\eta_{\text{rt}}}}$$Magazyn nie rzuca wyjątków przy żądaniach przekraczających jego możliwości – zwraca rzeczywistą zrealizowaną moc $P_{\text{battery}}$, a resztę bilansuje przyłącze sieciowe (GRID). Magazyn zlicza również liczbę ekwiwalentnych pełnych cykli pracy: $\text{EFC} = \frac{\sum \vert{}\Delta E_{\text{internal}}\vert{}}{2 \cdot E_{\text{cap}}}$.5. Strategie sterowania (DispatchStrategy) i dekoratoryW każdym kroku silnik oblicza bilans mocy netto osiedla przed użyciem magazynu:$$P_{\text{net}} = P_{\text{production}} - P_{\text{consumption}}$$Następnie wybrana strategia wyznacza pożądaną moc magazynu $P_{\text{battery}}$, a po jej fizycznym przycięciu przez obiekt Battery moc na przyłączu sieciowym wynika wprost z równania bilansu:$$P_{\text{grid}} = P_{\text{battery}} - P_{\text{net}}$$Strategia regułowa (RuleBasedStrategy – maksymalizacja autokonsumpcji):
-Dąży do wyzerowania wymiany z siecią zewnętrzną ($P_{\text{grid}} \approx 0$). Przy nadwyżce produkcji ($P_{\text{net}} > 0$) cała nadwyżka kierowana jest do ładowania magazynu ($P_{\text{req}} = P_{\text{net}}$), a ewentualny nadmiar (gdy magazyn jest pełny lub ograniczony mocowo) jest eksportowany do sieci. Przy niedoborze ($P_{\text{net}} < 0$) deficyt jest pokrywany rozładowaniem magazynu ($P_{\text{req}} = P_{\text{net}}$), a brakująca część jest importowana z sieci.Strategia cenowa (PriceBasedStrategy – arbitraż cenowy):
-Wykorzystuje zmienność cen energii w ciągu doby. Gdy bieżąca cena energii spada poniżej dolnego progu cenowego $c_{\text{low}}$ (tania energia), strategia wymusza ładowanie magazynu z pełną dostępną mocą $P_{\text{max}}$ (zarówno z nadwyżki OZE, jak i z taniego importu z sieci). Gdy cena przekracza górny próg $c_{\text{high}}$ (drogi szczyt wieczorny), magazyn jest rozładowywany na pokrycie zapotrzebowania osiedla oraz eksport do sieci. W przedziale cen umiarkowanych ($c_{\text{low}} \le c(t) \le c_{\text{high}}$) strategia zachowuje się jak strategia regułowa (chroni autokonsumpcję).Dekoratory sterowania (wzorzec Decorator):ManualOverride: opakowuje dowolną strategię bazową i pozwala operatorowi wymusić tryb pracy magazynu: AUTO (decyduje strategia bazowa), CHARGE_NOW (wymuszenie ładowania mocą $P_{\text{max}}$) lub HOLD_CHARGE (zakaz rozładowywania magazynu – zachowanie energii na szczyt wieczorny, dozwolone jedynie ładowanie z nadwyżek OZE).ExportLimit: opakowuje strategię i pilnuje, aby eksport mocy do sieci nie przekroczył limitu ustawionego przez operatora na stacji transformatorowej ($-P_{\text{grid}} \le P_{\text{export, max}}$).
-####
+Wszystkie wzory liczą moc w jednym kroku doby. Źródła prądu dziedziczą po klasie abstrakcyjnej
+`AbstractGenerator` (wzorzec Template Method): metoda `powerKw(Conditions)` sprawdza stan zasobu
+(`RUNNING`, `FAILED`, `DISABLED`), a moc surową `rawPowerKw(Conditions)` z klasy pochodnej przycina
+do przedziału $[0, P_{\text{rated}}]$.
+
+### Panele fotowoltaiczne (`SolarPanel`)
+
+Moc zależy od promieniowania padającego na panel i od temperatury powietrza:
+
+$$P_{\text{raw}} = P_{\text{peak}} \cdot \frac{G}{1000} \cdot \max\left(0,\ 1 + \gamma \cdot (T - 25)\right)$$
+
+$$P_{\text{PV}} = \min\left(P_{\text{peak}}, P_{\text{raw}}\right)$$
+
+- $P_{\text{peak}} = A \cdot \eta \cdot 1\ \text{kW/m}^2$ – moc szczytowa w warunkach STC (1000 W/m², 25°C), w pliku osiedla `pvPeakKw`,
+- $G$ – promieniowanie na płaszczyznę panelu [W/m²],
+- $T$ – temperatura powietrza [°C],
+- $\gamma = -0{,}004$ na °C – spadek mocy paneli krzemowych o 0,4% na każdy stopień powyżej 25°C.
+
+### Turbina wiatrowa (`WindTurbine`)
+
+Moc zależy od prędkości wiatru $v$ na wysokości 80 m:
+
+$$P_{\text{wind}}(v) = \begin{cases} 0 & v \le v_{\text{in}} \ \text{lub}\ v \ge v_{\text{out}} \\ P_{\text{rated}} \cdot \dfrac{v^3 - v_{\text{in}}^3}{v_{\text{r}}^3 - v_{\text{in}}^3} & v_{\text{in}} < v < v_{\text{r}} \\ P_{\text{rated}} & v_{\text{r}} \le v < v_{\text{out}} \end{cases}$$
+
+Domyślne progi (`WindThresholds`):
+
+| Próg | Prędkość | Znaczenie |
+|---|---:|---|
+| $v_{\text{in}}$ | 3 m/s | start turbiny |
+| $v_{\text{r}}$ | 12 m/s | moc znamionowa (`ratedPowerKw`) |
+| $v_{\text{out}}$ | 25 m/s | odłączenie przy zbyt silnym wietrze |
+
+### Odbiorcy (`ApartmentBlock`, `House`, `School`)
+
+Zużycie bloków i domów ma szczyt poranny i wieczorny, rośnie w chłodne dni i jest mnożone przez liczbę
+lokali (`dwellings`). Szkoła pobiera najwięcej w godzinach lekcji w dni robocze. Wzór i parametry:
+[Model poboru](#model-poboru-m1).
+
+### Magazyn energii (`Battery`)
+
+Magazyn ma pojemność $E_{\text{cap}}$ (`capacityKwh`), moc $P_{\text{max}}$ w obu kierunkach
+(`ratedPowerKw`) i sprawność całego cyklu $\eta_{\text{rt}}$ (domyślnie 0,90), rozłożoną po równo na
+ładowanie i rozładowanie: $\eta = \sqrt{\eta_{\text{rt}}}$. Domyślnie pracuje w zakresie 0–100% pojemności
+i zaczyna dobę naładowany w 50%.
+
+Żądaną moc magazyn najpierw przycina do $[-P_{\text{max}}, P_{\text{max}}]$, a potem do tego, co się
+w nim zmieści albo co jest w nim dostępne ($\Delta t$ – długość kroku w godzinach).
+
+Ładowanie ($P_{\text{req}} \ge 0$):
+
+$$P_{\text{bat}} = \min\left(P_{\text{req}}, \frac{E_{\text{max}} - E}{\eta \cdot \Delta t}\right), \qquad E' = E + P_{\text{bat}} \cdot \eta \cdot \Delta t$$
+
+Rozładowanie ($P_{\text{req}} < 0$):
+
+$$P_{\text{bat}} = -\min\left(-P_{\text{req}}, \frac{(E - E_{\text{min}}) \cdot \eta}{\Delta t}\right), \qquad E' = E + \frac{P_{\text{bat}} \cdot \Delta t}{\eta}$$
+
+Zbyt duże żądanie nie jest błędem: magazyn zwraca moc, którą naprawdę zrealizował, a resztę bilansuje
+przyłącze sieciowe. Magazyn liczy też równoważne pełne cykle: $\text{EFC} = \sum |\Delta E| / (2 \cdot E_{\text{cap}})$.
+
+### Strategie sterowania (`DispatchStrategy`)
+
+W każdym kroku silnik liczy bilans osiedla bez magazynu, strategia podaje żądaną moc magazynu, a po jej
+przycięciu przez `Battery` z bilansu wynika moc na przyłączu:
+
+$$P_{\text{net}} = P_{\text{produkcja}} - P_{\text{zużycie}}, \qquad P_{\text{grid}} = P_{\text{bat}} - P_{\text{net}}$$
+
+- **Regułowa** (`RuleBasedStrategy`): nadwyżka ładuje magazyn, niedobór go rozładowuje
+  ($P_{\text{req}} = P_{\text{net}}$). Dopiero to, czego magazyn nie przyjmie albo nie odda, trafia do sieci
+  lub jest z niej kupowane.
+- **Cenowa** (`PriceBasedStrategy`): poniżej dolnego progu ceny ładuje z pełną mocą, także z sieci;
+  powyżej górnego rozładowuje z pełną mocą, także na sprzedaż. Między progami i na samych progach działa
+  jak regułowa. Progi i wyniki: [Strategia cenowa](#m31--strategia-cenowa).
+
+Ustawienia operatora to dwie kolejne strategie, które opakowują wybraną (wzorzec Decorator):
+
+- **`ManualOverride`** – tryb magazynu: `AUTO` (decyduje strategia), `CHARGE_NOW` (ładuj z pełną mocą, także
+  z sieci) albo `HOLD_FOR_EVENING` (do 17:00 bez rozładowania, ładowanie dozwolone),
+- **`ExportLimit`** – limit eksportu: zwiększa ładowanie magazynu, żeby $-P_{\text{grid}}$ nie przekroczyło limitu.
+  Jeśli magazyn nie przyjmie całej nadwyżki, `VirtualPowerPlant` zmniejsza produkcję paneli i wiatraka.
+
+Dokładne zasady, razem z awariami: [Sterowanie silnikiem M3](#sterowanie-silnikiem-m3).
+
 ## Plik osiedla `estate.json`
 
 Osiedle jest opisane w pliku [`data/estate.json`](data/estate.json) – zmiana liczb nie wymaga
@@ -497,7 +570,9 @@ Wynik porównania zostaje po przełączeniu zakładek i nie zmienia doby pokazan
 
 `AbstractLoad` odpowiada za strefę czasową i stan; `ApartmentBlock`, `House` i `School`
 wyznaczają profil. Dachowy `SolarPanel` jest składnikiem budynku; produkcja i pobór
-mają jeden `AssetFlow` pod id budynku. `FAILED` i `DISABLED` wyłączają pobór i PV.
+mają jeden `AssetFlow` pod id budynku. `FAILED` i `DISABLED` całego budynku
+wyłączają pobór i PV; awaria ustawiona przez operatora dotyczy samych paneli
+(patrz [Sterowanie silnikiem M3](#sterowanie-silnikiem-m3)).
 
 Model mieszkalny na lokal:
 
@@ -694,13 +769,14 @@ Nieznany adres pod `/api` zwraca `404` z JSON-em, a nie stronę.
 
 ## Frontend
 
-Moduł `vpp-frontend`: **Vite + React + TypeScript**, dwa widoki z nawigacją przez adres z `#`
+Moduł `vpp-frontend`: **Vite + React + TypeScript**, trzy widoki z nawigacją przez adres z `#`
 (bez dodatkowej biblioteki – odświeżenie strony i „wstecz” działają):
 
 | Adres | Widok |
 |---|---|
-| `/#/panel` | panel operatora: wybór dnia, pogody i strategii, 4 karty KPI i 3 wykresy doby (opis niżej) |
+| `/#/panel` | panel operatora: wybór dnia, pogody, cen i strategii, sterowanie i awarie, 4 karty KPI, dziennik i 3 wykresy doby (opis niżej) |
 | `/#/osiedle` | makieta 3D Three.js: bryły zasobów połączone kablami, przepływ prądu w wybranej chwili doby, odtwarzanie doby, wybór obiektu i jego moc teraz |
+| `/#/porownanie` | porównanie strategii na tej samej dobie: tabela różnic, koszt narastająco, magazyn na tle ceny (patrz [Porównanie strategii](#m32--porównanie-strategii)) |
 
 ```
 vpp-frontend/
@@ -710,7 +786,7 @@ vpp-frontend/
 └── src/
     ├── App.tsx               nagłówek, zakładki, wczytanie osiedla; SimulationViews: kwadrans i obiekt dla obu widoków
     ├── simulationSession.ts  wspólna sesja: wynik doby, wybrany kwadrans, formularz, run() (reduktor + hook)
-    ├── navigation.ts         widok z adresu (#/panel, #/osiedle)
+    ├── navigation.ts         widok z adresu (#/panel, #/osiedle, #/porownanie)
     ├── api.ts                getEstate(), simulate() – klient API z czytelnymi błędami
     ├── types.ts              typy JSON z API (odpowiedniki rekordów Javy – aktualizować przy zmianie kontraktu)
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
@@ -889,9 +965,10 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 
 | Plik | Co pokazuje |
 |---|---|
-| [`01-przypadki-uzycia.puml`](uml/01-przypadki-uzycia.puml) | co może zrobić operator osiedla; Open-Meteo jako system zewnętrzny |
+| [`01-przypadki-uzycia.puml`](uml/01-przypadki-uzycia.puml) | co może zrobić operator osiedla; Open-Meteo i PSE jako systemy zewnętrzne |
 | [`02-sekwencja-symulacja-dnia.puml`](uml/02-sekwencja-symulacja-dnia.puml) | przebieg symulacji jednej doby krok po kroku |
-| [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez symulację, do pliku CSV i podsumowania |
+| [`02-sekwencja-krok-bilansu.puml`](uml/02-sekwencja-krok-bilansu.puml) | jeden krok w silniku: awarie, produkcja i pobór, decyzja strategii, magazyn, limit eksportu, sprawdzenie bilansu |
+| [`02-sekwencja-tryb-konsolowy.puml`](uml/02-sekwencja-tryb-konsolowy.puml) | tryb konsolowy: od argumentów, przez `SimulationService`, do pliku CSV, metryk i dziennika; `--compare`; kody błędów |
 | [`02-sekwencja-pogoda-open-meteo.puml`](uml/02-sekwencja-pogoda-open-meteo.puml) | prawdziwa pogoda przez cache: plik albo zapytanie do Open-Meteo, dopasowanie do kroków, błędy |
 | [`02-sekwencja-ceny-pse.puml`](uml/02-sekwencja-ceny-pse.puml) | ceny doby: plik CSV, RCE z PSE przez cache (strony, jednostki, czas końca kwadransu) albo zapas syntetyczny z powodem |
 | [`02-sekwencja-api-symulacja.puml`](uml/02-sekwencja-api-symulacja.puml) | `POST /api/simulate`: od zapytania przeglądarki do odpowiedzi z wynikami, metrykami i dziennikiem; walidacja JSON i ustawień operatora, kody błędów |
@@ -900,8 +977,9 @@ Diagramy w PlantUML, w katalogu [`uml/`](uml/):
 | [`02-sekwencja-ustawienia-operatora.puml`](uml/02-sekwencja-ustawienia-operatora.puml) | sterowanie w panelu: tryb magazynu, awarie i limit eksportu od formularza do wyniku, pasy awarii i limit na wykresach, błędy, przejęcie ustawień przez porównanie |
 | [`02-sekwencja-makieta-osiedla.puml`](uml/02-sekwencja-makieta-osiedla.puml) | makieta osiedla: budowa sceny, kamera, wybór obiektu, zwalnianie zasobów |
 | [`02-sekwencja-przeplywy-osiedla.puml`](uml/02-sekwencja-przeplywy-osiedla.puml) | makieta w chwili doby: kable, moc i kolor w kroku, obiekty (panele, okna, wirnik, magazyn) i ich awarie, słońce i niebo, animacja z poświatą, odtwarzanie |
-| [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | zmiana strategii przez operatora *(w przygotowaniu)* |
+| [`02-sekwencja-zmiana-strategii.puml`](uml/02-sekwencja-zmiana-strategii.puml) | wybrana strategia w silniku: `ExportLimit` → `ManualOverride` → strategia regułowa lub cenowa, redukcja produkcji przy limicie |
 | [`03-diagram-klas.puml`](uml/03-diagram-klas.puml) | klasy kontraktu `vpp-domain` oraz modułów `vpp-engine`, `vpp-data` i `vpp-app` |
+| [`04-stany-magazynu.puml`](uml/04-stany-magazynu.puml) | stany naładowania magazynu i przejścia przy ładowaniu i rozładowaniu |
 | [`05-diagram-komponentow.puml`](uml/05-diagram-komponentow.puml) | komponenty: frontend w przeglądarce, serwer ze stroną i API, moduły, pliki danych, Open-Meteo i PSE |
 
 Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Graphviza).
@@ -917,7 +995,7 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | testy | JUnit 5, AssertJ, jqwik (testy właściwościowe) |
 | pokrycie testami | JaCoCo |
 | CI | GitHub Actions (`mvn -B verify`) |
-| serwer HTTP | Javalin 7 (REST; *planowane:* SSE) |
+| serwer HTTP | Javalin 7 (REST i strona z jara) |
 | pogoda | Open-Meteo (Forecast i Historical Weather API), `java.net.http.HttpClient` |
 | ceny energii | PSE – Rynkowa Cena Energii (API raportów), własny `SSLContext` z certyfikatem Certum |
 | frontend | Vite, React, TypeScript, Vitest; budowa przez frontend-maven-plugin |

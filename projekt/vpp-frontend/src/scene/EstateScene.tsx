@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { SCENE } from '../palette'
 import type { EstateConfig } from '../types'
-import { LOOK_COLORS } from './assetLayer'
-import { FLOW_COLORS } from './energyLayer'
 import { createEstateScene, type SceneControls, type SceneMoment } from './renderer'
 
 export function EstateScene({ estate, selectedId, onSelect, moment }: {
@@ -43,12 +42,12 @@ export function EstateScene({ estate, selectedId, onSelect, moment }: {
         </div>
       )}
       <ul className="flow-legend" aria-label="Kolory przepływu prądu">
-        <li><i style={{ background: FLOW_COLORS.green }} />energia z paneli i wiatraka, eksport</li>
-        <li><i style={{ background: FLOW_COLORS.amber }} />import z sieci (kupowana)</li>
-        <li><i style={{ background: FLOW_COLORS.purple }} />magazyn (słupek na dachu: naładowanie)</li>
-        <li><i style={{ background: LOOK_COLORS.pv.getStyle() }} />panele: świecą przy produkcji</li>
-        <li><i style={{ background: LOOK_COLORS.window.getStyle() }} />okna po zmroku: zużycie budynku</li>
-        <li><i style={{ background: LOOK_COLORS.failure.getStyle() }} />awaria: panele, wiatrak albo magazyn</li>
+        <li><i style={{ background: SCENE.own }} />energia z paneli i wiatraka, eksport</li>
+        <li><i style={{ background: SCENE.import }} />import z sieci (kupowana)</li>
+        <li><i style={{ background: SCENE.battery }} />magazyn (słupek na dachu: naładowanie)</li>
+        <li><i style={{ background: SCENE.panel }} />panele: świecą przy produkcji</li>
+        <li><i style={{ background: SCENE.window }} />okna po zmroku: zużycie budynku</li>
+        <li><i style={{ background: SCENE.outage }} />awaria: panele, wiatrak albo magazyn</li>
       </ul>
       <p className="scene-directions">x → wschód · z → południe · punkty płyną w kierunku przepływu</p>
     </div>

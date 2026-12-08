@@ -24,7 +24,7 @@ Projekt zaliczeniowy z Programowania Obiektowego (AGH, 2026/27).
 | M0 Start | kontrakt `vpp-domain`, szkielet modułów, CI, diagramy | ✅ gotowe |
 | [M1 Szkielet end-to-end](M1-implementation.md) | tryb konsolowy liczy dobę z danych syntetycznych i zapisuje CSV | ✅ gotowe |
 | [M2 Bateria i aplikacja](M2-implementation.md) | prawdziwa pogoda, bateria i wiatrak, panel z wykresami, makieta 3D | ✅ gotowe |
-| [M3 Sterowanie i animacja](M3-implementation.md) | zmiana strategii, sterowanie magazynem, awarie, animowana scena | 🔄 funkcje gotowe; zostaje wspólny odbiór według scenariusza i tag `m3` |
+| [M3 Sterowanie i animacja](M3-implementation.md) | zmiana strategii, sterowanie magazynem, awarie, animowana scena | 🔄 funkcje gotowe, trwa przebudowa panelu; potem wspólny odbiór według scenariusza i tag `m3` |
 | M4 Stabilizacja | pokrycie testami ≥ 80%, dokumentacja, poprawki | ⏳ po odbiorze M3 |
 
 Termin oddania: 27.01.2027.
@@ -812,15 +812,19 @@ vpp-frontend/
     ├── format.ts             liczby po polsku: kWh, kW, zł, %
     ├── days.ts               kalendarz: zakres dni, siatka miesiąca, klawisze, daty po polsku, ciekawe dni
     ├── operatorSettings.ts   ustawienia operatora: lista awarii, limit eksportu, opis ustawień, awarie w kwadransach doby
+    ├── palette.ts            wszystkie kolory strony, wykresów i makiety; jasny i ciemny motyw jako zmienne CSS
     ├── chartData.ts          wynik symulacji → serie wykresów (czas lokalny, import/eksport z gridKw)
-    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (kolory, osie, dymki, pasy awarii, linia limitu i wybranego kwadransa)
+    ├── chartOptions.ts       konfiguracja trzech wykresów ECharts (osie, dymki, pasy awarii, linia limitu i wybranego kwadransa)
     ├── useMediaQuery.ts      warunek CSS @media w React: ciemny motyw, wąski ekran
     ├── components/
     │   ├── AssetReading.tsx  wybór obiektu i jego produkcja / pobór w wybranym kwadransie
     │   ├── Chart.tsx         wykres Apache ECharts w React (tworzenie, aktualizacja, nakładka bez przebudowy, sprzątanie)
+    │   ├── DataSources.tsx   pogoda i ceny: prawdziwe albo syntetyczne (panel i porównanie)
     │   ├── DayPicker.tsx     wybór dnia: strzałki, ciekawe dni i kalendarz tylko z dostępnymi dniami
+    │   ├── EventDot.tsx      kolorowa kropka zdarzenia w dzienniku
     │   ├── KpiCards.tsx      karty KPI
-    │   └── OperatorControls.tsx  sterowanie i zdarzenia: tryb magazynu, limit eksportu, awarie
+    │   ├── OperatorControls.tsx  sterowanie i zdarzenia: tryb magazynu, limit eksportu, awarie
+    │   └── Switch.tsx        przełącznik: jedna z kilku opcji, wszystkie widoczne naraz
     ├── scene/
     │   ├── EstateScene.tsx   płótno makiety, przyciski kamery, legenda kolorów
     │   ├── renderer.ts       scena Three.js: światło, kamera, wybór myszą, pętla klatek z poświatą (bloom)
@@ -888,7 +892,7 @@ W oknie niższym niż 480 px (telefon poziomo) stoi na końcu strony, żeby nie 
   zerowy w każdym kroku, więc moc na magistrali jest prawdziwym przepływem, a nie ozdobą.
   Punkty płyną w kierunku prądu. Jasność kabla, liczba punktów i ich prędkość rosną z mocą
   (skala: największa moc na kablu w tej dobie).
-- **Kolory:** zielony – energia z paneli i wiatraka, eksport; bursztynowy – import z sieci
+- **Kolory:** zielony – energia z paneli i wiatraka, eksport; pomarańczowy – import z sieci
   (także odbiorcy zasilani w tej chwili z sieci); fioletowy – magazyn. Kabel bez przepływu
   jest szary.
 - **Obiekty żyją razem z dobą** (`assetLook.ts` liczy wygląd z wyniku kroku, `assetLayer.ts`
@@ -898,7 +902,7 @@ W oknie niższym niż 480 px (telefon poziomo) stoi na końcu strony, żeby nie 
     i stoi, gdy wiatrak nic nie daje (wiatr poniżej progu startu);
   - na dachu magazynu stoi szklana kolumna ze słupkiem stanu naładowania; przy ładowaniu
     i rozładowaniu słupek pulsuje;
-  - przyłącze świeci bursztynowo przy imporcie i zielono przy eksporcie, mocniej przy większej mocy;
+  - przyłącze świeci na pomarańczowo przy imporcie i zielono przy eksporcie, mocniej przy większej mocy;
   - po zmroku zapalają się okna – tym więcej, im większe zużycie budynku względem jego szczytu
     w tej dobie. Każde okno ma stałą „kolejność zapalania” (skrót z id i numeru okna), więc
     przy odtwarzaniu okna nie migają;
@@ -936,7 +940,7 @@ java -jar vpp-app/target/vpp-app.jar --serve   # w jednym terminalu: API na porc
 cd vpp-frontend && npm install && npm run dev   # w drugim: strona na http://localhost:5173
 ```
 
-**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, formatowanie liczb, kalendarz (granice zakresu, siatka miesiąca, klawisze, ciekawe dni z danymi w repo), ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii, linia limitu i linia wybranego kwadransa na wykresach, nawigacja, klient API
+**Testy** (Vitest, uruchamiane też przez Mavena w CI): układ i modele sceny, trasa kabli na prawdziwym `estate.json`, moc i kolor prądu w kablach (przypadki liczone ręcznie), ruch punktów w kierunku przepływu, pozycja słońca (przesilenia, wschód), wygląd obiektów w kroku (panele, okna, wirnik, magazyn, przyłącze, awaria), zwalnianie zasobów graficznych, kontrast kolorów w obu motywach, formatowanie liczb, kalendarz (granice zakresu, siatka miesiąca, klawisze, ciekawe dni z danymi w repo), ustawienia operatora (awarie, limit eksportu, opis), kwadranse awarii (granice, koniec doby, dni zmiany czasu), pasy awarii, linia limitu i linia wybranego kwadransa na wykresach, nawigacja, klient API
 z udawanym `fetch` oraz dane wykresów (czas lokalny także w dni zmiany czasu, import/eksport) –
 bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjnych
 (`.npmrc`: `ignore-scripts=true`).
@@ -946,7 +950,8 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 ![Panel operatora – doba 2025-06-21 z awarią paneli Bloku 1, awarią magazynu i limitem eksportu 100 kW](docs/img/panel-operatora.png)
 
 - **Formularz:** dzień, pogoda (prawdziwa z Open-Meteo albo syntetyczna), ceny (rynkowe RCE z PSE albo syntetyczne)
-  i strategia regułowa lub cenowa. Po otwarciu panel od razu liczy dzień 2025-06-21 (pogoda i ceny zapisane
+  i strategia regułowa lub cenowa, z jednym zdaniem o tym, co robi. Opcje są przełącznikami (`Switch`), więc widać
+  je wszystkie naraz; z klawiatury zmieniają je strzałki. Po otwarciu panel od razu liczy dzień 2025-06-21 (pogoda i ceny zapisane
   w repo, więc działa bez internetu). Gdy cen RCE dla wybranego dnia nie ma, nad wynikami pojawia się komunikat,
   że doba jest policzona na cenach syntetycznych, z powodem.
 - **Wybór dnia** (`DayPicker`, wspólny z porównaniem strategii): strzałki ‹ › zmieniają dzień o jeden, a kliknięcie
@@ -958,7 +963,7 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   ![Kalendarz w panelu – lista ciekawych dni i czerwiec 2025](docs/img/kalendarz.png)
 
 - **Sterowanie i zdarzenia** – rozwijana sekcja formularza (`OperatorControls`); zmiany działają po kliknięciu **Symuluj**:
-  - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj na wieczór (bez rozładowania do 17:00),
+  - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj do 17:00 (do tej godziny bez rozładowania),
   - *limit eksportu* w kW: puste pole = bez limitu, `0` = zakaz eksportu,
   - *awarie*: wiatrak, magazyn albo panele budynku (zużycie budynku zostaje bez zmian), w pełnych
     kwadransach od–do albo do końca doby; może być ich kilka. **Dodaj awarię** proponuje panele pierwszego
@@ -975,7 +980,8 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
 
 ![Dziennik doby pod kartami KPI – zaznaczone zdarzenie 19:30](docs/img/dziennik-doby.png)
 
-- **Dziennik doby** pod kartami: zdarzenia z godziną i kolorową kropką według rodzaju. Kliknięcie zdarzenia
+- **Dziennik doby** pod kartami: zdarzenia z godziną i kropką w kolorze energii, której dotyczą. Pełna kropka i sam
+  obrys odróżniają dwa zdarzenia tej samej energii, np. magazyn pełny i rozładowany. Kliknięcie zdarzenia
   przenosi panel (i makietę) do jego kwadransa. Przycisk **Pobierz CSV** zapisuje wyniki wszystkich
   kwadransów z dziennikiem w jednym pliku – dla doby, która jest na ekranie, nawet jeśli formularz zmieniono.
 - Zakładka **Porównanie strategii** liczy ten sam dzień obiema strategiami – patrz
@@ -999,7 +1005,12 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   więc serie ukryte w legendzie zostają ukryte.
 - Podpis pasa awarii znika, gdy wszedłby na następny pas (krótkie awarie, wąski ekran). Wszystkie awarie
   z godzinami są zawsze w opisie ustawień nad wynikami.
-- Kolory wykresów dopasowują się do jasnego / ciemnego motywu systemu, wykresy – do szerokości okna.
+- **Kolory** znaczą to samo na wykresach i w dzienniku (`palette.ts`): żółty – produkcja, grafitowy – zużycie
+  (w ciemnym motywie jasny), pomarańczowy – pobór z sieci, zielony – oddawanie do sieci, fioletowy – magazyn.
+  Czerwony jest tylko dla awarii i błędów. Odcienie są dobrane tak, żeby rozróżniały je też osoby z daltonizmem.
+  Makieta ma jaśniejsze odcienie tych samych barw; wyjątkiem jest własna energia, która płynie na zielono, bo żółty
+  kabel zlewałby się z pomarańczowym. Strategie w porównaniu mają osobne kolory: niebieski i różowy.
+- Strona dopasowuje się do jasnego / ciemnego motywu systemu, a wykresy – do szerokości okna.
 - Dni z Historical API mają dane godzinowe, więc produkcja na wykresie zmienia się „schodkami” co godzinę;
   dni z ostatnich ~3 miesięcy (Forecast API) mają dane co 15 minut i gładkie krzywe.
 
@@ -1044,6 +1055,7 @@ Podgląd: plugin *PlantUML Integration* w IntelliJ IDEA (diagram klas wymaga Gra
 | ceny energii | PSE – Rynkowa Cena Energii (API raportów), własny `SSLContext` z certyfikatem Certum |
 | frontend | Vite, React, TypeScript, Vitest; budowa przez frontend-maven-plugin |
 | wykresy | Apache ECharts 6 |
+| czcionka | Barlow (licencja OFL), w jarze razem ze stroną – działa bez internetu |
 | scena 3D | Three.js (OrbitControls, poświata UnrealBloomPass) |
 
 ---

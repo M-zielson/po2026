@@ -10,8 +10,8 @@ import type { CableNetwork } from './network'
  * dodatnia płynie w stronę +x, ujemna w stronę −x.
  */
 
-/** Rodzaj energii na kablu = kolor: zielony (OZE, eksport), bursztynowy (import), fioletowy (magazyn). */
-export type FlowKind = 'green' | 'amber' | 'purple' | 'idle'
+/** Rodzaj energii na kablu i zarazem nazwa koloru w SCENE: własna z eksportem, pobór z sieci, magazyn. */
+export type FlowKind = 'own' | 'import' | 'battery' | 'idle'
 
 export interface CableFlow {
   kind: FlowKind
@@ -34,14 +34,14 @@ function direction(powerKw: number): 1 | -1 | 0 {
   return powerKw > 0 ? 1 : -1
 }
 
-/** Kolor odgałęzienia: magazyn fioletowy, przyłącze wg importu/eksportu, reszta zielona, a pobór przy imporcie – bursztynowy. */
+/** Energia w odgałęzieniu: magazyn osobno, przyłącze wg importu/eksportu, reszta własna, a pobór przy imporcie – z sieci. */
 function spurKind(flow: AssetFlow, estateImports: boolean): FlowKind {
   const net = injection(flow)
   if (Math.abs(net) < IDLE_KW) return 'idle'
-  if (flow.type === 'BATTERY') return 'purple'
-  if (flow.type === 'GRID') return net > 0 ? 'amber' : 'green'
-  if (net > 0) return 'green'
-  return estateImports ? 'amber' : 'green'
+  if (flow.type === 'BATTERY') return 'battery'
+  if (flow.type === 'GRID') return net > 0 ? 'import' : 'own'
+  if (net > 0) return 'own'
+  return estateImports ? 'import' : 'own'
 }
 
 /** Przepływy na wszystkich kablach w kroku: klucz = id kabla (odgałęzienie albo odcinek magistrali). */
@@ -65,7 +65,7 @@ export function cableFlows(network: CableNetwork, step: StepResult): Map<string,
   let carried = 0
   for (const segment of network.trunk) {
     carried += atJoin.get(segment.fromX) ?? 0
-    const kind: FlowKind = Math.abs(carried) < IDLE_KW ? 'idle' : estateImports ? 'amber' : 'green'
+    const kind: FlowKind = Math.abs(carried) < IDLE_KW ? 'idle' : estateImports ? 'import' : 'own'
     result.set(segment.id, { kind, powerKw: Math.abs(carried), direction: direction(carried) })
   }
   return result

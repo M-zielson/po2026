@@ -21,12 +21,15 @@ export function eventRows(events: SimulationEvent[], steps: StepResult[], labels
   })
 }
 
-/** Rodzaj zdarzenia do kolorowej kropki w liście. */
-export const EVENT_KIND: Record<EventType, 'battery' | 'battery-empty' | 'import' | 'export' | 'peak' | 'limit'> = {
-  BATTERY_FULL: 'battery',
-  BATTERY_EMPTY: 'battery-empty',
-  GRID_IMPORT_START: 'import',
-  GRID_EXPORT_START: 'export',
-  PEAK_IMPORT: 'peak',
-  EXPORT_LIMIT: 'limit',
+/**
+ * Kropka zdarzenia: kolor energii z palette.ts, a dwa zdarzenia tej samej energii różni wypełnienie
+ * (np. magazyn pełny – pełna kropka, rozładowany – sam obrys).
+ */
+export const EVENT_MARK: Record<EventType, { energy: 'battery' | 'import' | 'export'; ring: boolean }> = {
+  BATTERY_FULL: { energy: 'battery', ring: false },
+  BATTERY_EMPTY: { energy: 'battery', ring: true },
+  GRID_IMPORT_START: { energy: 'import', ring: false },
+  PEAK_IMPORT: { energy: 'import', ring: true },
+  GRID_EXPORT_START: { energy: 'export', ring: false },
+  EXPORT_LIMIT: { energy: 'export', ring: true },
 }

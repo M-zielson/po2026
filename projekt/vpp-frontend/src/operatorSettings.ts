@@ -10,9 +10,9 @@ import type { AssetConfig, AssetOutage, AssetType, BatteryMode, SimulationReques
 type Settings = Pick<SimulationRequest, 'batteryMode' | 'outages' | 'exportLimitKw'>
 
 export const BATTERY_MODE_LABEL: Record<BatteryMode, string> = {
-  AUTO: 'automat (decyduje strategia)',
+  AUTO: 'automat',
   CHARGE_NOW: 'ładuj teraz',
-  HOLD_FOR_EVENING: 'trzymaj na wieczór (do 17:00)',
+  HOLD_FOR_EVENING: 'trzymaj do 17:00',
 }
 
 const STEP_MINUTES = 15

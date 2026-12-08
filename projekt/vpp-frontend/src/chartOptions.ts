@@ -3,41 +3,20 @@ import type { ChartSeries } from './chartData'
 import type { ComparisonSeries } from './comparison'
 import { formatKw } from './format'
 import type { OutageBand } from './operatorSettings'
+import type { Theme } from './palette'
 
-/** Kolory wykresów zależne od jasnego / ciemnego motywu strony. */
-export interface ChartColors {
-  text: string
-  muted: string
-  grid: string
-}
-
-export const LIGHT: ChartColors = { text: '#1d2330', muted: '#5f6b7a', grid: '#dde2e8' }
-export const DARK: ChartColors = { text: '#e6e9ee', muted: '#9aa4b2', grid: '#2c3340' }
-
-/** Stałe kolory serii – te same znaczenia na wszystkich wykresach. */
-const COLOR = {
-  production: '#e0a100',
-  consumption: '#3b82f6',
-  import: '#ef4444',
-  export: '#22c55e',
-  battery: '#8b5cf6',
-  soc: '#14b8a6',
-  price: '#f97316',
-  sun: '#facc15',
-  rule: '#3b82f6',
-  priceStrategy: '#e0a100',
-  outage: '#e11d48',
-}
+/** Wykres to płótno, więc czcionkę trzeba podać osobno (ta sama co w styles.css). */
+const FONT = 'Barlow, system-ui, sans-serif'
 
 function number(value: number, digits: number): string {
   return value.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
 /** Wspólna część wszystkich wykresów: oś czasu, siatka, legenda, dymek po najechaniu. */
-function base(series: { labels: string[] }, colors: ChartColors, unit: string, digits: number) {
+function base(series: { labels: string[] }, colors: Theme, unit: string, digits: number) {
   return {
     backgroundColor: 'transparent',
-    textStyle: { color: colors.text },
+    textStyle: { color: colors.text, fontFamily: FONT },
     grid: { left: 56, right: 56, top: 40, bottom: 32 },
     legend: { top: 0, textStyle: { color: colors.text } },
     tooltip: {
@@ -49,18 +28,18 @@ function base(series: { labels: string[] }, colors: ChartColors, unit: string, d
       data: series.labels,
       boundaryGap: false,
       axisLabel: { color: colors.muted, interval: 7 },
-      axisLine: { lineStyle: { color: colors.grid } },
+      axisLine: { lineStyle: { color: colors.border } },
     },
   }
 }
 
-function valueAxis(name: string, colors: ChartColors) {
+function valueAxis(name: string, colors: Theme) {
   return {
     type: 'value',
     name,
     nameTextStyle: { color: colors.muted },
     axisLabel: { color: colors.muted, formatter: (value: number) => value.toLocaleString('pl-PL') },
-    splitLine: { lineStyle: { color: colors.grid } },
+    splitLine: { lineStyle: { color: colors.border } },
   }
 }
 
@@ -96,7 +75,7 @@ function bandLabel(names: string[]): string {
  * Pasy awarii jako osobna seria bez danych i nazwy: nie ma jej w legendzie, więc ukrycie
  * np. produkcji nie chowa pasów. Pas kończy się tam, gdzie zaczyna się pierwszy sprawny kwadrans.
  */
-function outageAreas(bands: OutageBand[], labels: string[], colors: ChartColors): object[] {
+function outageAreas(bands: OutageBand[], labels: string[], colors: Theme): object[] {
   if (bands.length === 0) return []
   return [{
     type: 'line',
@@ -106,7 +85,7 @@ function outageAreas(bands: OutageBand[], labels: string[], colors: ChartColors)
     markArea: {
       silent: true,
       // Obrys: awaria tylko w ostatnim kwadransie ma na osi zerową szerokość, zostaje z niej kreska.
-      itemStyle: { color: COLOR.outage, opacity: 0.14, borderColor: COLOR.outage, borderWidth: 1 },
+      itemStyle: { color: colors.outage, opacity: 0.14, borderColor: colors.outage, borderWidth: 1 },
       label: { position: 'insideTopLeft', color: colors.text, fontSize: 11 },
       data: bands.map(({ first, last, names }) => [
         { name: bandLabel(names), xAxis: first },
@@ -117,13 +96,13 @@ function outageAreas(bands: OutageBand[], labels: string[], colors: ChartColors)
 }
 
 /** Przerywana linia limitu przy serii eksportu; limit 0 (zakaz eksportu) też ma linię. */
-function exportLimitLine(limitKw: number | null, colors: ChartColors): object {
+function exportLimitLine(limitKw: number | null, colors: Theme): object {
   if (limitKw === null) return {}
   return {
     markLine: {
       silent: true,
       symbol: 'none',
-      lineStyle: { type: 'dashed', width: 1.5, color: COLOR.export },
+      lineStyle: { type: 'dashed', width: 1.5, color: colors.export },
       label: { formatter: `limit eksportu ${formatKw(limitKw)}`, position: 'insideStartTop', color: colors.text },
       data: [{ yAxis: limitKw }],
     },
@@ -134,7 +113,7 @@ function exportLimitLine(limitKw: number | null, colors: ChartColors): object {
  * Pionowa linia wybranego kwadransa. Osobna seria ze stałym id: przy odtwarzaniu doby Chart podmienia
  * tylko ją, bez przebudowy wykresu. Bez nazwy, więc nie ma jej w legendzie.
  */
-export function currentStepLine(index: number, colors: ChartColors): EChartsCoreOption {
+export function currentStepLine(index: number, colors: Theme): EChartsCoreOption {
   return {
     series: [{
       id: 'current-step',
@@ -155,23 +134,23 @@ export function currentStepLine(index: number, colors: ChartColors): EChartsCore
 }
 
 /** Wykres 1: moc osiedla – produkcja, zużycie, import i eksport [kW], pasy awarii i limit eksportu. */
-export function powerChart(series: ChartSeries, colors: ChartColors, outages: OutageBand[] = [],
+export function powerChart(series: ChartSeries, colors: Theme, outages: OutageBand[] = [],
   exportLimitKw: number | null = null): EChartsCoreOption {
   return {
     ...base(series, colors, 'kW', 1),
     yAxis: valueAxis('kW', colors),
     series: [
-      line('Produkcja', series.productionKw, COLOR.production, { areaStyle: { opacity: 0.15 } }),
-      line('Zużycie', series.consumptionKw, COLOR.consumption),
-      line('Import z sieci', series.importKw, COLOR.import),
-      line('Eksport do sieci', series.exportKw, COLOR.export, exportLimitLine(exportLimitKw, colors)),
+      line('Produkcja', series.productionKw, colors.production, { areaStyle: { opacity: 0.15 } }),
+      line('Zużycie', series.consumptionKw, colors.text),
+      line('Import z sieci', series.importKw, colors.import),
+      line('Eksport do sieci', series.exportKw, colors.export, exportLimitLine(exportLimitKw, colors)),
       ...outageAreas(outages, series.labels, colors),
     ],
   }
 }
 
 /** Wykres 2: magazyn – stan naładowania [kWh] i moc ładowania / rozładowania [kW] na drugiej osi, pasy awarii magazynu. */
-export function batteryChart(series: ChartSeries, colors: ChartColors, outages: OutageBand[] = []): EChartsCoreOption {
+export function batteryChart(series: ChartSeries, colors: Theme, outages: OutageBand[] = []): EChartsCoreOption {
   return {
     ...base(series, colors, '', 1),
     yAxis: [valueAxis('kWh', colors), { ...valueAxis('kW', colors), splitLine: { show: false } }],
@@ -180,15 +159,16 @@ export function batteryChart(series: ChartSeries, colors: ChartColors, outages: 
       valueFormatter: (value: unknown) => (typeof value === 'number' ? number(value, 1) : '—'),
     },
     series: [
-      line('Stan naładowania [kWh]', series.socKwh, COLOR.soc, { areaStyle: { opacity: 0.15 } }),
-      line('Moc magazynu [kW] (+ ładowanie)', series.batteryKw, COLOR.battery, { yAxisIndex: 1 }),
+      line('Stan naładowania [kWh]', series.socKwh, colors.battery, { areaStyle: { opacity: 0.15 } }),
+      line('Moc magazynu [kW] (+ ładowanie)', series.batteryKw, colors.battery,
+        { yAxisIndex: 1, lineStyle: { width: 1.5, type: 'dashed' } }),
       ...outageAreas(outages, series.labels, colors),
     ],
   }
 }
 
 /** Wykres 3: warunki – cena energii [zł/kWh] i promieniowanie na panel [W/m²] na drugiej osi. */
-export function conditionsChart(series: ChartSeries, colors: ChartColors): EChartsCoreOption {
+export function conditionsChart(series: ChartSeries, colors: Theme): EChartsCoreOption {
   return {
     ...base(series, colors, '', 2),
     yAxis: [valueAxis('zł/kWh', colors), { ...valueAxis('W/m²', colors), splitLine: { show: false } }],
@@ -197,26 +177,26 @@ export function conditionsChart(series: ChartSeries, colors: ChartColors): EChar
       valueFormatter: (value: unknown) => (typeof value === 'number' ? number(value, 2) : '—'),
     },
     series: [
-      line('Cena energii [zł/kWh]', series.pricePlnPerKwh, COLOR.price, { step: 'end' }),
-      line('Promieniowanie [W/m²]', series.irradianceWm2, COLOR.sun, { yAxisIndex: 1, areaStyle: { opacity: 0.1 } }),
+      line('Cena energii [zł/kWh]', series.pricePlnPerKwh, colors.text, { step: 'end' }),
+      line('Promieniowanie [W/m²]', series.irradianceWm2, colors.production, { yAxisIndex: 1, areaStyle: { opacity: 0.1 } }),
     ],
   }
 }
 
 /** Porównanie 1: koszt doby narastająco dla obu strategii [zł] – widać, kiedy linie się rozchodzą. */
-export function comparisonCostChart(series: ComparisonSeries, colors: ChartColors): EChartsCoreOption {
+export function comparisonCostChart(series: ComparisonSeries, colors: Theme): EChartsCoreOption {
   return {
     ...base(series, colors, 'zł', 2),
     yAxis: valueAxis('zł', colors),
     series: [
-      line('Strategia regułowa', series.ruleCostPln, COLOR.rule),
-      line('Strategia cenowa', series.priceCostPln, COLOR.priceStrategy),
+      line('Strategia regułowa', series.ruleCostPln, colors.ruleStrategy),
+      line('Strategia cenowa', series.priceCostPln, colors.priceStrategy),
     ],
   }
 }
 
 /** Porównanie 2: stan magazynu obu strategii [kWh] na tle ceny energii [zł/kWh] na drugiej osi. */
-export function comparisonBatteryChart(series: ComparisonSeries, colors: ChartColors): EChartsCoreOption {
+export function comparisonBatteryChart(series: ComparisonSeries, colors: Theme): EChartsCoreOption {
   return {
     ...base(series, colors, '', 2),
     yAxis: [valueAxis('kWh', colors), { ...valueAxis('zł/kWh', colors), splitLine: { show: false } }],
@@ -225,9 +205,9 @@ export function comparisonBatteryChart(series: ComparisonSeries, colors: ChartCo
       valueFormatter: (value: unknown) => (typeof value === 'number' ? number(value, 2) : '—'),
     },
     series: [
-      line('Magazyn – regułowa [kWh]', series.ruleSocKwh, COLOR.rule),
-      line('Magazyn – cenowa [kWh]', series.priceSocKwh, COLOR.priceStrategy),
-      line('Cena energii [zł/kWh]', series.pricePlnPerKwh, COLOR.price,
+      line('Magazyn – regułowa [kWh]', series.ruleSocKwh, colors.ruleStrategy),
+      line('Magazyn – cenowa [kWh]', series.priceSocKwh, colors.priceStrategy),
+      line('Cena energii [zł/kWh]', series.pricePlnPerKwh, colors.muted,
         { step: 'end', yAxisIndex: 1, lineStyle: { width: 1, type: 'dashed' } }),
     ],
   }

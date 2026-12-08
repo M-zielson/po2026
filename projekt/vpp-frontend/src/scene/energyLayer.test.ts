@@ -11,7 +11,7 @@ const NETWORK: CableNetwork = {
   trunk: [{ id: 'trunk-0', fromX: 0, toX: 40 }],
 }
 
-const flowing = (direction: 1 | -1): CableFlow => ({ kind: 'green', powerKw: 50, direction })
+const flowing = (direction: 1 | -1): CableFlow => ({ kind: 'own', powerKw: 50, direction })
 
 /** Położenie pierwszego punktu na kablu (punkty są instancjami jednej siatki). */
 function firstDot(layer: ReturnType<typeof createEnergyLayer>, cableId: string): THREE.Vector3 {

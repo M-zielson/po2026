@@ -77,7 +77,7 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
           {error && <p className="error">Nie udało się policzyć doby: {error}</p>}
         </div>
         {response ? <span className="estate-count">{estate.assets.length} obiektów</span> : (
-          <button className="run-day" disabled={loading} onClick={() => void session.run(session.request)}>
+          <button className="primary" disabled={loading} onClick={() => void session.run(session.request)}>
             {loading ? 'Liczę dobę…' : `Policz dobę ${session.request.date}`}
           </button>
         )}

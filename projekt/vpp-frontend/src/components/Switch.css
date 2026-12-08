@@ -1,0 +1,15 @@
+.switch { min-width: 0; margin: 0; padding: 0; border: 0; }
+.switch legend { margin-bottom: 5px; padding: 0; font-size: .9rem; color: var(--muted); }
+.switch div { display: inline-flex; gap: 2px; max-width: 100%; box-sizing: border-box; padding: 3px; border-radius: 7px; background: var(--track); }
+.switch label { position: relative; display: flex; cursor: pointer; }
+/* pole radio zostaje pod nazwą opcji: niewidoczne, ale dostępne z klawiatury */
+.switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.switch span { display: block; padding: 8px 13px; border-radius: 5px; color: var(--muted); font-weight: 500; line-height: 18px; text-align: center; }
+.switch span::first-letter { text-transform: uppercase; }
+.switch label:hover span { color: var(--text); }
+.switch input:checked + span { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0000002e; }
+/* w ciemnym motywie wybrana opcja ma być jaśniejsza od tła, a nie ciemniejsza */
+@media (prefers-color-scheme: dark) { .switch input:checked + span { background: color-mix(in srgb, var(--text) 22%, var(--track)); } }
+.switch input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 1px; }
+.switch:disabled { opacity: .5; }
+.switch:disabled label { cursor: default; }

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
+import { SCENE } from '../palette'
 import { windowRank, type AssetLook } from './assetLook'
-import { FLOW_COLORS } from './energyLayer'
 
 /**
  * Warstwa obiektów makiety: zapala okna i panele, obraca wirnik, napełnia słupek magazynu
@@ -9,12 +9,12 @@ import { FLOW_COLORS } from './energyLayer'
  */
 
 export const LOOK_COLORS = {
-  pv: new THREE.Color('#1d9bf0'),
-  window: new THREE.Color('#ffc46b'),
-  battery: new THREE.Color(FLOW_COLORS.purple),
-  import: new THREE.Color(FLOW_COLORS.amber),
-  export: new THREE.Color(FLOW_COLORS.green),
-  failure: new THREE.Color('#ff2438'),
+  pv: new THREE.Color(SCENE.panel),
+  window: new THREE.Color(SCENE.window),
+  battery: new THREE.Color(SCENE.battery),
+  import: new THREE.Color(SCENE.import),
+  export: new THREE.Color(SCENE.own),
+  failure: new THREE.Color(SCENE.outage),
 }
 
 /** Siła czerwonego świecenia zepsutej części – stała, także nocą. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { batteryWasActive, localTimeLabel, toChartSeries } from './chartData'
-import { batteryChart, conditionsChart, currentStepLine, fitBandLabels, LIGHT, powerChart } from './chartOptions'
+import { batteryChart, conditionsChart, currentStepLine, fitBandLabels, powerChart } from './chartOptions'
+import { LIGHT } from './palette'
 import type { SimulationResult, StepResult } from './types'
 
 const ZONE = 'Europe/Warsaw'

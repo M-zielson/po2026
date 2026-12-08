@@ -7,8 +7,8 @@ actor Operator
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
         component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans, zegar, pauza i prędkość; assetId)" as Session
-        component "TimeBar\n(wspólny pasek panelu i makiety)" as Playback
-        component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts z pasami\nawarii i linią limitu)" as Panel
+        component "TimeBar\n(wspólny pasek panelu i makiety,\nprzyklejony do dołu okna)" as Playback
+        component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts z pasami\nawarii, linią limitu i linią\nwybranego kwadransa)" as Panel
         component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu; awarie\nw kwadransach doby)" as Controls
         component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz)" as Scene
         component "ComparisonView\n(#/porownanie: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
@@ -18,7 +18,7 @@ node "Przeglądarka" {
         component "assetLook.ts + assetLayer.ts\n(panele, okna, wirnik,\nsłupek magazynu, przyłącze,\nczerwone części przy awarii)" as Looks
         component "sky.ts\n(pozycja słońca NOAA,\nniebo dzień / zmierzch / noc)" as Sky
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
-        Session --> Panel : formularz, wynik i serie
+        Session --> Panel : formularz, wynik, serie i kwadrans
         Panel --> Session : selectStep() z dziennika doby
         Panel --> Controls : zapytanie sesji, setRequest()
         Session --> Compare : dzień, pogoda, ceny, awarie i limit\nz formularza (własny wynik – useComparison)

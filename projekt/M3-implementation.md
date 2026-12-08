@@ -22,6 +22,7 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Wykonanie ustawień w silniku: `ManualOverride`, `ExportLimit`, `OutageSchedule` | A | [37](https://github.com/M-zielson/po2026/pull/37) |
 | Awarie i limit na wykresach, uszkodzone obiekty na makiecie | B | [38](https://github.com/M-zielson/po2026/pull/38) |
 | Wspólny zegar odtwarzania panelu i makiety, pauza i reset wyniku | A | [40](https://github.com/M-zielson/po2026/pull/40) |
+| Pasek czasu zawsze na ekranie, linia kwadransa na wykresach, stała wysokość makiety | B | [43](https://github.com/M-zielson/po2026/pull/43) |
 
 ## Decyzje
 
@@ -107,6 +108,9 @@ Sprawdzenie lokalne 8.12.2026 — `test-compile`, `test` i `verify` zakończone 
 użyto `-Djacoco.skip=true`, ponieważ obecna wersja agenta JaCoCo nie obsługuje tego JDK.
 Pomiar pokrycia pozostaje częścią standardowego CI na JDK 25.
 
+Po poprawkach odtwarzania (PR 43) `mvn -B clean verify` z JaCoCo też przechodzi:
+389 testów JVM i 158 testów frontendu.
+
 ### Lista kontrolna
 
 - [ ] `mvn -B clean verify` i CI na `main` są zielone.
@@ -114,8 +118,9 @@ Pomiar pokrycia pozostaje częścią standardowego CI na JDK 25.
 - [ ] Przy awarii Bloku 1 na wykresie mocy jest czerwony pas 10:00–14:00, a przy limicie 50 kW przerywana linia.
 - [ ] Przy limicie 50 kW dziennik doby ma wpis „Eksport obcięty do limitu” o 11:15.
 - [ ] Na makiecie o 12:00 panele zepsutego Bloku 1 świecą na czerwono, a inspektor pokazuje „awaria paneli 10:00–14:00”.
-      O 14:00 panele znów są niebieskie.
+      O 14:00 panele znów są niebieskie, a stan to „sprawny”. Makieta nie zmienia przy tym wysokości.
 - [ ] Odtwarzanie doby na makiecie działa płynnie: prąd płynie, wirnik się kręci, po zmroku zapalają się okna.
+- [ ] Przy odtwarzaniu w panelu pasek czasu jest cały czas na ekranie, a pionowa linia przesuwa się po trzech wykresach.
 - [ ] Dwie awarie wiatraka, 10:00–14:00 i 12:00–16:00, kończą się komunikatem o nachodzeniu. Poprzedni wynik zostaje na ekranie.
 - [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł.
 - [ ] **Pobierz CSV** zapisuje dobę z ekranu razem z dziennikiem.

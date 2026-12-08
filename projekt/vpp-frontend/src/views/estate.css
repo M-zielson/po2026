@@ -13,13 +13,14 @@
 .estate-inspector { padding: 24px; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
 .estate-inspector label { font-size: .85rem; color: var(--muted); margin-bottom: 8px; }
 .estate-inspector select { width: 100%; padding: 10px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
-.asset-details { margin-top: 24px; }
+.asset-details { margin-top: 8px; }
 .asset-kind { font-size: .75rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 .asset-details h3 { font-size: 1.4rem; margin: 8px 0; }
 .asset-id { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
-.asset-details dl { display: grid; grid-template-columns: 1fr; gap: 5px; margin: 24px 0; }
+/* Zwarty opis: makieta ma wysokość inspektora, a razem z paskiem czasu ma się zmieścić w oknie. */
+.asset-details dl { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 16px 0; }
 .asset-details dt { font-size: .8rem; color: var(--muted); }
-.asset-details dd { margin: 0 0 14px; font-variant-numeric: tabular-nums; }
+.asset-details dd { margin: 0 0 6px; font-variant-numeric: tabular-nums; }
 .asset-details .asset-failure { color: var(--error); font-weight: 600; }
 .scene-note { margin-top: auto; font-size: .75rem; line-height: 1.6; color: var(--muted); }
 .scene-error { position: absolute; top: 75px; margin: 24px; padding: 16px; background: #fff; color: #873521; border-radius: 6px; }

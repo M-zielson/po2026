@@ -5,6 +5,7 @@ actor Operator
 participant "SimulationViews\n(useSimulationSession)" as App
 participant WebServer as API
 participant EstateView as View
+participant "PanelView / Chart" as Panel
 participant TimeBar as Bar
 participant "network.ts / flows.ts" as Flows
 participant "operatorSettings.ts" as Settings
@@ -75,12 +76,21 @@ Operator -> Bar : ▶ (prędkość 1× / 4× / 16×)
 Bar -> App : togglePlayback() / setSpeed(speed)
 loop co 1000 / prędkość ms
   App -> App : dispatch(tick)\nnextStep(index, liczba kroków)
-  App -> View : index
-  View -> Flows : cableFlows(network, steps[index])
-  View -> Component : moment
-  View -> Settings : outageStatus(obiekt, awarie, etykieta)
-  Settings --> View : np. „awaria paneli 10:00–14:00”
-  View -> View : „moc teraz” i stan wybranego obiektu
+  alt otwarta makieta
+    App -> View : index
+    View -> Flows : cableFlows(network, steps[index])
+    View -> Component : moment
+    View -> Settings : outageStatus(obiekt, awarie, etykieta)
+    Settings --> View : np. „awaria paneli 10:00–14:00”\nalbo null (stan „sprawny”)
+    View -> View : „moc teraz” i stan wybranego obiektu
+  else otwarty panel
+    App -> Panel : index
+    Panel -> Panel : currentStepLine(index, kolory)\nsetOption(linia) na trzech wykresach
+    note right of Panel
+      podmieniana jest tylko linia kwadransa,
+      wykres i wybór serii w legendzie zostają
+    end note
+  end
 end
 Operator -> Bar : suwak
 Bar -> App : selectStep(wybrany kwadrans)

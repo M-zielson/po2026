@@ -11,8 +11,13 @@ echarts.use([LineChart, GridComponent, LegendComponent, MarkAreaComponent, MarkL
  * Wykres Apache ECharts w React: tworzy wykres przy pierwszym wyświetleniu, podmienia dane
  * przy każdej zmianie opcji, dopasowuje się do szerokości okna i sprząta po sobie.
  */
-export function Chart({ option, height = 280, label }: {
+export function Chart({ option, overlay, height = 280, label }: {
   option: echarts.EChartsCoreOption
+  /**
+   * Część zmieniana często (linia wybranego kwadransa). Dokładana do wykresu bez jego przebudowy,
+   * więc serie ukryte w legendzie zostają ukryte.
+   */
+  overlay?: echarts.EChartsCoreOption
   height?: number
   label: string
 }) {
@@ -37,6 +42,11 @@ export function Chart({ option, height = 280, label }: {
   useEffect(() => {
     chart.current?.setOption(option, true)
   }, [option])
+
+  // Po efekcie wyżej: nowa opcja zastępuje cały wykres, więc nakładkę trzeba wtedy dołożyć ponownie.
+  useEffect(() => {
+    if (overlay) chart.current?.setOption(overlay)
+  }, [option, overlay])
 
   return <div ref={container} role="img" aria-label={label} style={{ width: '100%', height }} />
 }

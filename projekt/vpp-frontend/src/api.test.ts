@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, compare, downloadCsv, getEstate, problemLine, simulate, type Fetch } from './api'
+import { ApiError, compare, downloadCsv, getDays, getEstate, problemLine, simulate, type Fetch } from './api'
 
 /** Udawany fetch: zapamiętuje zapytanie i zwraca podaną odpowiedź. */
 function fakeFetch(status: number, body: unknown) {
@@ -20,6 +20,13 @@ describe('klient API', () => {
 
     expect(estate.name).toBe('Osiedle Słoneczne')
     expect(calls[0].url).toBe('/api/estate')
+  })
+
+  it('GET /api/days zwraca zakres dni', async () => {
+    const { fetchFn, calls } = fakeFetch(200, { first: '2024-06-14', last: '2026-12-08' })
+
+    expect(await getDays(fetchFn)).toEqual({ first: '2024-06-14', last: '2026-12-08' })
+    expect(calls[0].url).toBe('/api/days')
   })
 
   it('POST /api/simulate wysyła JSON z zapytaniem', async () => {

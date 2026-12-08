@@ -40,5 +40,7 @@ UC11 --> Pse
 note bottom of UC1
   Tryb „dziś na żywo” jest opcją na później.
   Dzisiejszą dobę można policzyć jak każdy inny dzień.
+  Kalendarz strony pokazuje tylko dni z prawdziwą pogodą
+  i cenami: od 14.06.2024 do dziś.
 end note
 @enduml

@@ -12,7 +12,11 @@ participant "DaySimulator:\nEngineDaySimulator\n(vpp-app → vpp-engine)" as Eng
 participant "EventLogListener\n(vpp-data)" as Log
 participant "MetricsCalculator\n(vpp-data)" as Metrics
 
-Operator -> Browser : wybiera dzień, pogodę, strategię
+Browser -> Server : GET /api/days (raz, przy otwarciu strony)
+Server -> Service : availableDays()
+Service --> Server : DayRange(first, last)
+Server --> Browser : 200 {"first": "2024-06-14", "last": dziś}
+Operator -> Browser : wybiera dzień z kalendarza (tylko z zakresu),\npogodę, strategię
 Browser -> Server : POST /api/simulate\n{"date": "2025-06-21", "weather": "openmeteo", ...}
 Server -> Server : JSON → SimulationRequest\n(brakujące pola = wartości domyślne)
 alt zły JSON, pusta treść, brak daty, nieznana wartość, nieznane pole

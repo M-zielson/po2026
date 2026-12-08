@@ -4,18 +4,20 @@ import {
   BAND_LABEL_STEPS, batteryChart, conditionsChart, currentStepLine, DARK, fitBandLabels, LIGHT, powerChart,
 } from '../chartOptions'
 import { Chart } from '../components/Chart'
+import { DayPicker } from '../components/DayPicker'
 import { EventLog } from '../components/EventLog'
 import { KpiCards } from '../components/KpiCards'
 import { OperatorControls } from '../components/OperatorControls'
 import { outageBands, settingsCaption } from '../operatorSettings'
 import type { SimulationSession } from '../simulationSession'
 import { priceCaption, priceFallbackNotice } from '../prices'
-import type { AssetOutage, EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
+import type { AssetOutage, DayRange, EstateConfig, PriceSource, StrategyType, WeatherSource } from '../types'
 import { useMediaQuery, usePrefersDark } from '../useMediaQuery'
 
 /** Panel operatora: wybór dnia, pogody, cen i strategii, sterowanie i awarie, karty KPI, dziennik zdarzeń i trzy wykresy doby. */
-export function PanelView({ estate, session, series }: {
+export function PanelView({ estate, days, session, series }: {
   estate: EstateConfig
+  days: DayRange
   session: SimulationSession
   series: ChartSeries | null
 }) {
@@ -52,9 +54,7 @@ export function PanelView({ estate, session, series }: {
           void run(request)
         }}
       >
-        <label>
-          Dzień <input type="date" value={date} required onChange={e => setRequest({ ...request, date: e.target.value })} />
-        </label>
+        <DayPicker value={date} range={days} onChange={day => setRequest({ ...request, date: day })} />
         <label>
           Pogoda{' '}
           <select value={weather} onChange={e => setRequest({ ...request, weather: e.target.value as WeatherSource })}>
@@ -76,7 +76,7 @@ export function PanelView({ estate, session, series }: {
             <option value="PRICE_BASED">cenowa</option>
           </select>
         </label>
-        <button type="submit" disabled={loading || !date}>
+        <button type="submit" disabled={loading}>
           {loading ? 'Liczę…' : 'Symuluj'}
         </button>
         <OperatorControls assets={estate.assets} request={request} onChange={setRequest} />

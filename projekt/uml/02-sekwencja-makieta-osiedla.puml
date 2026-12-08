@@ -9,9 +9,14 @@ participant EstateView as View
 participant EstateScene as Component
 participant "renderer.ts / Three.js" as Scene
 participant "models.ts / layout.ts" as Models
-App -> API : GET /api/estate
-API --> App : EstateConfig
-App -> Session : estate, zakładka
+par wczytanie strony
+    App -> API : GET /api/estate
+    API --> App : EstateConfig
+else
+    App -> API : GET /api/days
+    API --> App : DayRange (kalendarz panelu i porównania)
+end
+App -> Session : estate, days, zakładka
 Session -> View : estate, selectedId, wybrany krok (opcjonalny)
 View -> Component : estate, selectedId, onSelect
 Component -> Scene : createEstateScene(host, estate, onSelect)

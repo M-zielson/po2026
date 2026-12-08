@@ -21,6 +21,7 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Sterowanie w panelu: tryb magazynu, awarie, limit eksportu | B | [36](https://github.com/M-zielson/po2026/pull/36) |
 | Wykonanie ustawień w silniku: `ManualOverride`, `ExportLimit`, `OutageSchedule` | A | [37](https://github.com/M-zielson/po2026/pull/37) |
 | Awarie i limit na wykresach, uszkodzone obiekty na makiecie | B | [38](https://github.com/M-zielson/po2026/pull/38) |
+| Wspólny zegar odtwarzania panelu i makiety, pauza i reset wyniku | A | [40](https://github.com/M-zielson/po2026/pull/40) |
 
 ## Decyzje
 
@@ -82,6 +83,29 @@ w dniu z dodatnimi cenami awaria kosztuje (patrz niżej).
 | 26.10.2025, awaria: Wiatrak 02:00–03:00 | 100 | 1031,5 | 171,22 |
 
 Godzina 02:00–03:00 występuje 26.10.2025 dwa razy, więc ta awaria trwa 8 kwadransów, a nie 4.
+
+### Automatyczne sprawdzanie tabel
+
+`M3AcceptanceTest` uruchamia wszystkie 12 wierszy powyższych tabel przez `SimulationService`,
+z prawdziwym silnikiem, pogodą i cenami RCE z repozytorium. Pobieranie danych z sieci jest
+zablokowane w testach. Każdy scenariusz sprawdza bilans wszystkich kroków oraz źródło cen,
+żeby brak cache nie zastąpił cen RCE danymi syntetycznymi. Dla limitów 0 i 50 kW sprawdza
+również eksport w każdym kwadransie.
+
+Tolerancja odpowiada dokładności tabel — 0,05 kWh dla energii, 0,05 punktu procentowego
+dla samowystarczalności i 0,005 zł dla kosztu. Testy są częścią standardowego `mvn test`.
+Sam zestaw scenariuszy można uruchomić z katalogu `projekt/` poleceniem
+
+```bash
+mvn -B -pl vpp-app -am -Dtest=M3AcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Odbiór wyglądu panelu i animacji wykonujemy wspólnie według poniższej listy.
+
+Sprawdzenie lokalne 8.12.2026 — `test-compile`, `test` i `verify` zakończone sukcesem,
+386 testów JVM (w tym 12 scenariuszy odbioru) i 157 testów frontendu. Na lokalnym JDK 27
+użyto `-Djacoco.skip=true`, ponieważ obecna wersja agenta JaCoCo nie obsługuje tego JDK.
+Pomiar pokrycia pozostaje częścią standardowego CI na JDK 25.
 
 ### Lista kontrolna
 

@@ -7,11 +7,11 @@ import { AssetReading } from './components/AssetReading'
 import { toChartSeries } from './chartData'
 import { useComparison } from './comparisonSession'
 import { useSimulationSession } from './simulationSession'
-import { ComparisonView } from './views/ComparisonView'
 import { TimeBar } from './scene/TimeBar'
 
-// Widok osiedla (Three.js) ładowany osobno: panel otwiera się bez pobierania biblioteki 3D.
+// Widoki z dużymi bibliotekami (Three.js, ECharts) ładowane osobno: panel otwiera się bez nich.
 const EstateView = lazy(() => import('./views/EstateView').then((module) => ({ default: module.EstateView })))
+const ComparisonView = lazy(() => import('./views/ComparisonView').then((module) => ({ default: module.ComparisonView })))
 
 /** Aktualny widok z adresu (#/panel, #/osiedle); zmienia się razem z adresem. */
 function useHashView(): View {
@@ -50,23 +50,20 @@ function SimulationViews({ estate, days, view }: Setup & { view: View }) {
   const series = useMemo(() => response && toChartSeries(response.result), [response])
   const step = response?.result.steps[index]
   return <>
-    {view === 'panel' && response && step && series && <div className="controls">
-      <label className="field">Kwadrans symulacji
-        <select value={index} onChange={event => session.selectStep(Number(event.target.value))}>
-          {series.labels.map((label, i) => <option key={i} value={i}>{label}</option>)}
-        </select>
-      </label>
+    {view === 'panel' && step && <div className="controls">
       <div className="asset-reading">
         <AssetReading assets={estate.assets} id={assetId} onSelect={selectAsset} step={step} />
       </div>
     </div>}
     {view === 'panel' ? <PanelView estate={estate} days={days} session={session} series={series} />
-      : view === 'porownanie' ? <ComparisonView estate={estate} days={days} comparison={comparison} initial={session.request} />
+      : view === 'porownanie' ? <Suspense fallback={<p>Wczytywanie porównania…</p>}>
+          <ComparisonView estate={estate} days={days} comparison={comparison} initial={session.request} />
+        </Suspense>
       : <Suspense fallback={<p>Wczytywanie makiety 3D…</p>}>
           <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
             session={session} labels={series?.labels ?? []} />
         </Suspense>}
-    {view !== 'porownanie' && response && series && <TimeBar
+    {view === 'osiedle' && response && series && <TimeBar
       steps={response.result.steps} labels={series.labels} step={index} onStep={session.selectStep}
       playing={session.playing} speed={session.speed} onPlay={session.togglePlayback}
       onSpeed={session.setSpeed} loading={session.loading} />}

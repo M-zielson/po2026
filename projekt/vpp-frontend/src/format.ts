@@ -15,6 +15,11 @@ export function formatKw(value: number): string {
   return `${number(value, 1)} kW`
 }
 
+/** Cena energii, np. „0,57 zł/kWh”. */
+export function formatPrice(value: number): string {
+  return `${number(value, 2)} zł/kWh`
+}
+
 export function formatPln(value: number): string {
   return `${number(value, 2)} zł`
 }

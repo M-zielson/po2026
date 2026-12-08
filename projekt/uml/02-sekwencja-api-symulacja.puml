@@ -76,5 +76,5 @@ Service -> Log : events()
 Log --> Service : List<SimulationEvent>
 Service --> Server : SimulationResponse(result, metrics, events, priceSource)
 Server --> Browser : 200 JSON (w testach ok. 0,1 s, wymaganie: < 2 s)
-Browser --> Operator : wykresy, karty KPI i dziennik doby
+Browser --> Operator : karty KPI, oś doby i dziennik
 @enduml

@@ -1,7 +1,7 @@
 import type { SimulationResult } from './types'
 
 /**
- * Dane wykresów panelu wyliczone z wyniku symulacji – po jednej wartości na krok doby.
+ * Dane osi doby i wykresów wyliczone z wyniku symulacji – po jednej wartości na krok doby.
  * Czyste funkcje bez Reacta i ECharts, więc łatwo je przetestować.
  */
 export interface ChartSeries {
@@ -17,7 +17,6 @@ export interface ChartSeries {
   batteryKw: number[]
   socKwh: number[]
   pricePlnPerKwh: number[]
-  irradianceWm2: number[]
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
@@ -71,11 +70,5 @@ export function toChartSeries(result: SimulationResult): ChartSeries {
     batteryKw: result.steps.map((s) => s.batteryKw),
     socKwh: result.steps.map((s) => s.batterySocKwh),
     pricePlnPerKwh: result.steps.map((s) => s.conditions.pricePlnPerKwh),
-    irradianceWm2: result.steps.map((s) => s.conditions.weather.tiltedIrradianceWm2),
   }
-}
-
-/** Czy magazyn w ogóle pracował tej doby (silnik bez podłączonej baterii zwraca same zera). */
-export function batteryWasActive(series: ChartSeries): boolean {
-  return series.batteryKw.some((kw) => kw !== 0) || series.socKwh.some((kwh) => kwh !== 0)
 }

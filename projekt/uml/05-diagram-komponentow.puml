@@ -7,15 +7,17 @@ actor Operator
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
         component "SimulationViews\n(useSimulationSession: liczenie doby po każdej\nzmianie, wspólny wynik, kwadrans, zegar,\npauza i prędkość; assetId)" as Session
-        component "TimeBar\n(wspólny pasek panelu i makiety,\nprzyklejony do dołu okna)" as Playback
-        component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts z pasami\nawarii, linią limitu i linią\nwybranego kwadransa)" as Panel
+        component "TimeBar\n(pasek czasu pod makietą,\nprzyklejony do dołu okna)" as Playback
+        component "DayAxis + dayAxis.ts\n(oś doby w SVG: moc, sieć, magazyn, cena,\nawarie i zdarzenia; wybór kwadransa)" as Axis
+        component "PlayControls\n(▶ i prędkość)" as Play
+        component "Panel operatora\n(#/panel: formularz, karty KPI,\noś doby, dziennik)" as Panel
         component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu; awarie\nw kwadransach doby)" as Controls
         component "dayChange.ts\n(różnica do doby z ustawieniami\ndomyślnymi i jej przyczyna)" as Change
         component "DayPicker + days.ts\n(strzałki, ciekawe dni, kalendarz\ntylko z dniami z /api/days)" as Days
         component "Switch + DataSources\n(przełączniki: strategia, magazyn,\npogoda, ceny)" as Switches
         component "palette.ts\n(wspólne kolory: motyw jasny\ni ciemny, makieta)" as Palette
         component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz)" as Scene
-        component "ComparisonView\n(#/porownanie: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
+        component "ComparisonView\n(#/porownanie, ładowany leniwie\nrazem z Apache ECharts: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
         component "energyLayer.ts\n(świecące kable,\npłynące punkty)" as Energy
@@ -23,6 +25,11 @@ node "Przeglądarka" {
         component "sky.ts\n(pozycja słońca NOAA,\nniebo dzień / zmierzch / noc)" as Sky
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
         Session --> Panel : formularz, wynik, serie i kwadrans
+        Panel --> Axis : serie, doba domyślna, zdarzenia
+        Axis --> Session : selectStep(), togglePlayback(), setSpeed()
+        Axis --> Controls : outageLanes()
+        Axis --> Play
+        Playback --> Play
         Panel --> Session : selectStep() z dziennika doby
         Panel --> Controls : zapytanie sesji, setRequest()
         Session --> Change : defaultDay(), sameConditions()
@@ -32,7 +39,7 @@ node "Przeglądarka" {
         Panel --> Switches
         Compare --> Switches
         Controls --> Switches
-        Panel --> Palette : LIGHT / DARK
+        Axis --> Palette : zmienne CSS
         Compare --> Palette : LIGHT / DARK
         Energy --> Palette : SCENE
         Looks --> Palette : SCENE

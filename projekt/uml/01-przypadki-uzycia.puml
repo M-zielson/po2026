@@ -12,7 +12,7 @@ rectangle "Symulator Elektrowni Wirtualnej (VPP)" {
     usecase "UC3: Wybór strategii sterowania\n(Regułowa / Cenowa)" as UC3
     usecase "UC4: Ręczne wymuszenie trybu magazynu\n(Ładuj / Trzymaj / Automat)" as UC4
     usecase "UC5: Symulacja zdarzeń awaryjnych\n(Awaria wiatraka, magazynu lub paneli / Limit eksportu)" as UC5
-    usecase "UC6: Analiza wykresów, kart KPI\ni dziennika zdarzeń" as UC6
+    usecase "UC6: Analiza osi doby, kart KPI\ni dziennika zdarzeń" as UC6
     usecase "UC7: Wizualizacja przepływów energii\nna makiecie 3D osiedla" as UC7
     usecase "UC8: Porównanie dwóch strategii\ndla tego samego dnia" as UC8
     usecase "UC9: Eksport wyników symulacji do CSV" as UC9

@@ -335,16 +335,26 @@ td {
 
 /* ---------- dziennik doby ---------- */
 
-.event-log-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
+.event-log {
+  margin: 12px 0;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
-.event-log-heading h3 {
-  margin: 0;
+.event-log summary {
+  cursor: pointer;
+}
+
+.event-log summary .muted {
+  margin-left: 8px;
+  font-size: 0.85rem;
+}
+
+.event-log .event-list {
+  border: 0;
+  padding: 0;
 }
 
 .event-list {

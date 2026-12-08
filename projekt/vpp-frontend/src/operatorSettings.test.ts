@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import estateJson from '../../data/estate.json'
 import {
   addOutage, changeOutage, clearSettings, comparisonRequest, exportLimitLabel, failedAssets, limitFromSlider, OUTAGE_STARTS,
-  outageAssets, outageBands, outageEnds, outageStatus, removeOutage, settingsCaption, unlimitedExportKw,
+  outageAssets, outageEnds, outageLanes, outageStatus, removeOutage, runHours, settingsCaption, unlimitedExportKw,
 } from './operatorSettings'
 import type { AssetConfig, AssetOutage, SimulationRequest } from './types'
 
@@ -82,38 +82,41 @@ describe('awarie w kwadransach doby', () => {
     expect([...failedAssets([{ ...wind, from: '14:00:00', to: '18:00:00' }], label)]).toEqual(failed)
   })
 
+  const lanes = (outages: AssetOutage[], labels = OUTAGE_STARTS) =>
+    outageLanes(outages, labels, assets).map(({ name, runs }) => [name, ...runs.map(run => runHours(run, labels))])
+
   it('koniec 00:00 to koniec doby, a 00:00–00:00 to cała doba', () => {
-    expect(outageBands([{ ...wind, to: '00:00:00' }], OUTAGE_STARTS, assets)).toEqual([{ first: 56, last: 95, names: ['Wiatrak'] }])
-    expect(outageBands([{ ...wind, from: '00:00', to: '00:00' }], OUTAGE_STARTS, assets)[0]).toMatchObject({ first: 0, last: 95 })
+    expect(outageLanes([{ ...wind, to: '00:00:00' }], OUTAGE_STARTS, assets))
+      .toEqual([{ assetId: 'wind-1', name: 'Wiatrak', runs: [{ first: 56, last: 95 }] }])
+    expect(lanes([{ ...wind, from: '00:00', to: '00:00' }])).toEqual([['Wiatrak', '00:00–24:00']])
   })
 
-  it('bez awarii nie ma pasów', () => {
-    expect(outageBands([], OUTAGE_STARTS, assets)).toEqual([])
+  it('bez awarii nie ma wierszy', () => {
+    expect(lanes([])).toEqual([])
   })
 
-  it('awarie w tych samych godzinach to jeden pas z dwiema nazwami', () => {
-    expect(outageBands([block, { ...block, assetId: 'battery' }], OUTAGE_STARTS, assets))
-      .toEqual([{ first: 40, last: 55, names: ['Blok 1 (panele)', 'Magazyn energii'] }])
+  it('każdy element ma swój wiersz, także gdy awarie trwają jednocześnie', () => {
+    expect(lanes([block, { ...wind, from: '12:00', to: '16:00' }]))
+      .toEqual([['Blok 1 (panele)', '10:00–14:00'], ['Wiatrak', '12:00–16:00']])
   })
 
-  it('awarie częściowo wspólne i stykające się dają rozłączne pasy', () => {
-    expect(outageBands([block, { ...wind, from: '12:00', to: '16:00' }], OUTAGE_STARTS, assets)).toEqual([
-      { first: 40, last: 47, names: ['Blok 1 (panele)'] },
-      { first: 48, last: 55, names: ['Blok 1 (panele)', 'Wiatrak'] },
-      { first: 56, last: 63, names: ['Wiatrak'] },
-    ])
+  it('kilka awarii jednego elementu to jeden wiersz', () => {
+    expect(lanes([wind, block, { ...wind, from: '20:00', to: '21:00' }]))
+      .toEqual([['Wiatrak', '14:00–18:00', '20:00–21:00'], ['Blok 1 (panele)', '10:00–14:00']])
   })
 
-  it('zmiana czasu na letni: godziny 02:xx nie ma, więc awaria tylko w niej nie ma pasa', () => {
+  it('zmiana czasu na letni: godziny 02:xx nie ma, więc awaria tylko w niej nie ma wiersza', () => {
     const labels = OUTAGE_STARTS.filter(label => !label.startsWith('02'))
-    expect(outageBands([{ ...wind, from: '02:00', to: '03:00' }], labels, assets)).toEqual([])
-    expect(outageBands([{ ...wind, from: '01:00', to: '04:00' }], labels, assets)).toEqual([{ first: 4, last: 11, names: ['Wiatrak'] }])
+    expect(lanes([{ ...wind, from: '02:00', to: '03:00' }], labels)).toEqual([])
+    expect(outageLanes([{ ...wind, from: '01:00', to: '04:00' }], labels, assets)[0].runs).toEqual([{ first: 4, last: 11 }])
   })
 
   it('zmiana czasu na zimowy: awaria w powtórzonej godzinie trwa za każdym razem', () => {
     const second = ['02:00 (2)', '02:15 (2)', '02:30 (2)', '02:45 (2)']
     const labels = [...OUTAGE_STARTS.slice(0, 12), ...second, ...OUTAGE_STARTS.slice(12)]
-    expect(outageBands([{ ...wind, from: '02:00', to: '02:30' }], labels, assets).map(b => [b.first, b.last])).toEqual([[8, 9], [12, 13]])
+    expect(outageLanes([{ ...wind, from: '02:00', to: '02:30' }], labels, assets)[0].runs)
+      .toEqual([{ first: 8, last: 9 }, { first: 12, last: 13 }])
+    expect(lanes([{ ...wind, from: '02:00', to: '03:00' }], labels)).toEqual([['Wiatrak', '02:00–03:00']])
   })
 
   it('stan obiektu: w budynku awaria paneli, poza godzinami awarii brak stanu', () => {

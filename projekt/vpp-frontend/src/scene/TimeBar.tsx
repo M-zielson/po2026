@@ -1,10 +1,11 @@
 import { formatKw } from '../format'
 import type { StepResult } from '../types'
-import { clampStep, SPEEDS, type Speed } from './timeline'
+import { PlayButton, SpeedSelect } from './PlayControls'
+import { clampStep, type Speed } from './timeline'
 import './TimeBar.css'
 
 /**
- * Wspólny pasek panelu i makiety: suwak przez kroki doby, odtwarzanie i prędkość,
+ * Pasek czasu pod makietą (w panelu jego rolę ma oś doby): suwak przez kroki doby, odtwarzanie i prędkość,
  * a obok stan osiedla w wybranej chwili.
  */
 export function TimeBar({ steps, labels, step, onStep, playing, speed, onPlay, onSpeed, loading }: {
@@ -27,22 +28,14 @@ export function TimeBar({ steps, labels, step, onStep, playing, speed, onPlay, o
 
   return (
     <div className="time-bar">
-      <button className="play" onClick={onPlay} disabled={loading || count < 2}
-        aria-label={playing ? 'Pauza' : 'Odtwarzaj dobę'}>
-        {playing ? '❚❚' : '▶'}
-      </button>
+      <PlayButton playing={playing} disabled={loading || count < 2} onPlay={onPlay} />
       <input
         type="range" min={0} max={count - 1} value={clampStep(step, count)}
         aria-label="Chwila doby" aria-valuetext={labels[clampStep(step, count)]}
         onChange={(e) => onStep(Number(e.target.value))}
       />
       <span className="time-now">{labels[clampStep(step, count)]}</span>
-      <label className="speed">
-        prędkość{' '}
-        <select value={speed} onChange={(e) => onSpeed(Number(e.target.value) as Speed)}>
-          {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
-        </select>
-      </label>
+      <SpeedSelect speed={speed} onSpeed={onSpeed} />
       <p className="time-summary">
         produkcja <b>{formatKw(current.productionKw)}</b> · zużycie <b>{formatKw(current.consumptionKw)}</b> ·
         magazyn <b>{current.batteryKw > 0 ? 'ładowanie ' : current.batteryKw < 0 ? 'rozładowanie ' : ''}

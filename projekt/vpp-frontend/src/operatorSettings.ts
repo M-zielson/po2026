@@ -1,3 +1,4 @@
+import { runsWhere, type Run } from './dayAxis'
 import { formatKw } from './format'
 import type { AssetConfig, AssetOutage, AssetType, BatteryMode, SimulationRequest } from './types'
 
@@ -152,29 +153,34 @@ export function outageStatus(asset: AssetConfig, outages: AssetOutage[], label: 
   return outage ? `${BUILDINGS.includes(asset.type) ? 'awaria paneli' : 'awaria'} ${outageHours(outage)}` : null
 }
 
-/** Pas awarii na wykresie: kwadranse od first do last włącznie, w których zepsute jest to samo. */
-export interface OutageBand {
-  first: number
-  last: number
-  names: string[]
+/** Awarie jednego elementu na osi doby. */
+export interface OutageLane {
+  assetId: string
+  name: string
+  /** Kwadranse, w których element nie działa. */
+  runs: Run[]
 }
 
 /**
- * Pasy awarii z etykiet kwadransów wykresu. Nakładające się awarie różnych elementów dają osobne,
- * rozłączne pasy z pełną listą zepsutych elementów, więc ich podpisy nie leżą na sobie.
- * W dni zmiany czasu liczą się kwadranse, które naprawdę były: pominięta godzina nie ma pasa, powtórzona ma go dwa razy.
+ * Wiersze awarii na osi: po jednym na zepsuty element, w kolejności z ustawień. W dni zmiany czasu liczą się
+ * kwadranse, które naprawdę były: pominięta godzina nie ma paska (ani wiersza), powtórzona ma go dwa razy.
  */
-export function outageBands(outages: AssetOutage[], labels: string[], assets: AssetConfig[]): OutageBand[] {
-  const bands: OutageBand[] = []
-  let previous = ''
-  labels.forEach((label, i) => {
-    const failed = [...failedAssets(outages, label)]
-    const key = failed.join('|')
-    if (key && key === previous) bands[bands.length - 1].last = i
-    else if (key) bands.push({ first: i, last: i, names: failed.map(id => targetName(id, assets)) })
-    previous = key
-  })
-  return bands
+export function outageLanes(outages: AssetOutage[], labels: string[], assets: AssetConfig[]): OutageLane[] {
+  return [...new Set(outages.map(outage => outage.assetId))]
+    .map(assetId => {
+      const own = outages.filter(outage => outage.assetId === assetId)
+      return {
+        assetId,
+        name: targetName(assetId, assets),
+        runs: runsWhere(labels.length, i => own.some(outage => isActive(outage, labels[i]))),
+      }
+    })
+    .filter(lane => lane.runs.length > 0)
+}
+
+/** Godziny paska awarii, np. „10:00–14:00”. */
+export function runHours({ first, last }: Run, labels: string[]): string {
+  return `${labels[first]}–${labels[last + 1] ?? '24:00'}`
 }
 
 /**

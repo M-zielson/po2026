@@ -27,6 +27,7 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Przebudowa panelu: kalendarz z dostępnymi dniami i ciekawymi dobami | B | [44](https://github.com/M-zielson/po2026/pull/44) |
 | Przebudowa panelu: przełączniki, czcionka, wspólne kolory panelu i makiety | B | [45](https://github.com/M-zielson/po2026/pull/45) |
 | Przebudowa panelu: wynik na żywo bez „Symuluj”, różnica do ustawień domyślnych z przyczyną | B | [46](https://github.com/M-zielson/po2026/pull/46) |
+| Przebudowa panelu: oś doby zamiast trzech wykresów, dziennika i paska czasu | B | [47](https://github.com/M-zielson/po2026/pull/47) |
 
 ## Decyzje
 
@@ -48,6 +49,8 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
   pozwalał oglądać wynik niezgodny z formularzem.
 - **Po przeliczeniu zostaje wybrana godzina** (wcześniej wynik wracał do 00:00). Przy liczeniu na żywo powrót
   do północy po każdej zmianie nie pozwalałby zobaczyć jej skutku.
+- **Jedna oś doby zamiast trzech wykresów.** Cena, magazyn i sieć są pod sobą na wspólnej osi czasu, więc przyczynę
+  i skutek widać bez przewijania. Promieniowanie zniknęło z panelu, bo prawie powtarza kształt produkcji; jest w CSV.
 - **Przyczynę różnicy w koszcie panel podaje tylko wtedy, gdy wynika z liczb.** Gdy import i eksport zmieniły koszt
   podobnie, zdania nie ma i wystarczają różnice na kartach.
 
@@ -132,12 +135,14 @@ Po poprawkach odtwarzania (PR 43) `mvn -B clean verify` z JaCoCo też przechodzi
       a pod kartami przyczyna z ujemną ceną i 113,0 kWh mniejszym eksportem.
 - [ ] Wybrana godzina 12:00 zostaje po zmianie strategii, limitu i dnia (także 30.03 i 26.10.2025).
 - [ ] Po zatrzymaniu serwera zmiana strategii pokazuje błąd i poprzedni wynik, a po jego uruchomieniu działa **Spróbuj ponownie**.
-- [ ] Przy awarii Bloku 1 na wykresie mocy jest czerwony pas 10:00–14:00, a przy limicie 50 kW przerywana linia.
-- [ ] Przy limicie 50 kW dziennik doby ma wpis „Eksport obcięty do limitu” o 11:15.
+- [ ] Przy awarii Bloku 1 oś doby ma czerwony pasek „10:00–14:00” i czerwone tło za produkcją, a przy limicie 50 kW
+      przerywaną linię w wierszu sieci.
+- [ ] Przy limicie 50 kW oś i dziennik doby mają zdarzenie „Eksport obcięty do limitu” o 11:15.
 - [ ] Na makiecie o 12:00 panele zepsutego Bloku 1 świecą na czerwono, a inspektor pokazuje „awaria paneli 10:00–14:00”.
       O 14:00 panele znów są niebieskie, a stan to „sprawny”. Makieta nie zmienia przy tym wysokości.
 - [ ] Odtwarzanie doby na makiecie działa płynnie: prąd płynie, wirnik się kręci, po zmroku zapalają się okna.
-- [ ] Przy odtwarzaniu w panelu pasek czasu jest cały czas na ekranie, a pionowa linia przesuwa się po trzech wykresach.
+- [ ] Przy odtwarzaniu w panelu pionowa linia przesuwa się przez wszystkie wiersze osi, a wartości po lewej się zmieniają.
+- [ ] Czas na osi da się zmienić kliknięciem, przeciągnięciem i strzałkami; makieta pokazuje potem tę samą godzinę.
 - [ ] Dwie awarie wiatraka, 10:00–14:00 i 12:00–16:00, kończą się komunikatem o nachodzeniu. Poprzedni wynik zostaje na ekranie.
 - [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł.
 - [ ] **Pobierz CSV** zapisuje dobę z ekranu razem z dziennikiem.
@@ -147,7 +152,7 @@ Gdy wszystko się zgadza, zaznaczamy listę, zmieniamy stan M3 w README na gotow
 
 ## Poza M3
 
-- Wpisy o początku i końcu awarii w dzienniku doby (teraz awarie są w opisie ustawień i na wykresach).
+- Wpisy o początku i końcu awarii w dzienniku doby (teraz awarie są w opisie ustawień i na osi doby).
 - Progi strategii cenowej liczone z cen danej doby zamiast stałych kwot
   (wniosek z [porównania strategii](README.md#m32--porównanie-strategii)).
 - Tryb „dziś na żywo”.

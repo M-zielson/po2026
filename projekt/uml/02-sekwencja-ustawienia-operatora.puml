@@ -8,7 +8,7 @@ participant "operatorSettings.ts\n(czyste funkcje)" as Logic
 participant "useSimulationSession\n(wspólne zapytanie)" as Session
 participant "PanelView\n(wyniki)" as Panel
 participant "dayChange.ts\n(różnica do doby domyślnej)" as Change
-participant "chartOptions.ts\n(wykresy ECharts)" as Charts
+participant "DayAxis + dayAxis.ts\n(oś doby w SVG)" as Axis
 participant "WebServer +\nSimulationService\n(vpp-app)" as Server
 participant "SettingsValidator\n(vpp-app)" as Validator
 participant "Simulation\n(vpp-engine)" as Engine
@@ -53,14 +53,10 @@ else ustawienia poprawne
         Engine --> Server : SimulationResult (z settings)
         Server --> Session : 200 SimulationResponse
         Session --> Panel : nowy wynik, ta sama godzina doby
-        Panel -> Logic : outageBands(outages, etykiety kwadransów, assets)
-        Logic --> Panel : rozłączne pasy: od–do i nazwy zepsutych elementów
-        Panel -> Charts : fitBandLabels(pasy, liczba kroków, miejsce na podpis)
-        Charts --> Panel : pasy bez podpisów, które by się nałożyły
-        Panel -> Charts : powerChart(serie, kolory, pasy, exportLimitKw)
-        Charts --> Panel : moc osiedla z pasami awarii i linią limitu
-        Panel -> Charts : batteryChart(serie, kolory, pasy awarii magazynu)
-        Charts --> Panel : wykres magazynu
+        Panel -> Axis : serie, settings z wyniku, zdarzenia
+        Axis -> Logic : outageLanes(outages, etykiety kwadransów, assets)
+        Logic --> Axis : wiersz na zepsuty element: nazwa i kwadranse awarii
+        Axis -> Axis : runsWhere(): czerwone tło w wierszu mocy\nalbo magazynu; linia limitu w wierszu sieci
     end
     opt ustawienia inne niż domyślne
         opt nie ma jeszcze doby domyślnej dla tej pogody i cen (sameConditions)
@@ -72,6 +68,8 @@ else ustawienia poprawne
         Session --> Panel : baseline
         Panel -> Change : dayChange(baseline, wynik)
         Change --> Panel : „5,40 zł taniej niż przy ustawieniach domyślnych”,\nzmiana importu, eksportu i samowystarczalności, przyczyna
+        Panel -> Axis : seria doby domyślnej
+        Axis -> Axis : powerRange([wynik, doba domyślna]):\nskala nie skacze po zmianie ustawień
     end
 end
 

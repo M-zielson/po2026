@@ -5,7 +5,7 @@ actor Operator
 participant "SimulationViews\n(useSimulationSession)" as App
 participant WebServer as API
 participant EstateView as View
-participant "PanelView / Chart" as Panel
+participant "PanelView / DayAxis" as Panel
 participant TimeBar as Bar
 participant "network.ts / flows.ts" as Flows
 participant "operatorSettings.ts" as Settings
@@ -18,7 +18,7 @@ participant "assetLook.ts /\nassetLayer.ts" as Assets
 == Wspólny wynik doby (panel i makieta) ==
 App -> API : POST /api/simulate\n(sama: po otwarciu strony w dowolnym widoku\ni po każdej zmianie formularza)
 API --> App : SimulationResponse (kroki, AssetFlow)
-App -> View : estate, wynik, kwadrans (index), assetId,\netykiety kwadransów z wykresów
+App -> View : estate, wynik, kwadrans (index), assetId,\netykiety kwadransów (jak na osi doby)
 View -> Flows : buildNetwork(assets)
 Flows --> View : magistrala + odgałęzienie do każdego obiektu
 View -> Flows : dayMaxKw(network, steps)
@@ -72,7 +72,7 @@ loop każda klatka (requestAnimationFrame, wstrzymane przy ukrytej karcie)
 end
 
 == Odtwarzanie ==
-Operator -> Bar : ▶ (prędkość 1× / 4× / 16×)
+Operator -> Bar : ▶ (prędkość 1× / 4× / 16×);\nw panelu te same przyciski (PlayControls) ma oś doby
 Bar -> App : togglePlayback() / setSpeed(speed)
 loop co 1000 / prędkość ms
   App -> App : dispatch(tick)\nnextStep(index, liczba kroków)
@@ -85,15 +85,20 @@ loop co 1000 / prędkość ms
     View -> View : „moc teraz” i stan wybranego obiektu
   else otwarty panel
     App -> Panel : index
-    Panel -> Panel : currentStepLine(index, kolory)\nsetOption(linia) na trzech wykresach
+    Panel -> Panel : pionowa linia osi\ni wartości wybranego kwadransa
     note right of Panel
-      podmieniana jest tylko linia kwadransa,
-      wykres i wybór serii w legendzie zostają
+      kształty SVG są zapamiętane (memo),
+      więc nie rysują się od nowa
     end note
   end
 end
-Operator -> Bar : suwak
-Bar -> App : selectStep(wybrany kwadrans)
+alt makieta
+  Operator -> Bar : suwak
+  Bar -> App : selectStep(wybrany kwadrans)
+else panel
+  Operator -> Panel : kliknięcie, przeciągnięcie albo klawisz na osi
+  Panel -> App : selectStep(stepAt(położenie) / stepAfterKey(klawisz))
+end
 App -> App : pauza, anulowanie timera
 
 Operator -> App : zmiana formularza
@@ -107,7 +112,7 @@ note over App
 end note
 
 Operator -> App : zmiana zakładki
-note over App : wynik, kwadrans, obiekt, odtwarzanie i prędkość\nzostają między panelem a makietą;\nTimeBar w obu widokach korzysta ze wspólnej sesji
+note over App : wynik, kwadrans, obiekt, odtwarzanie i prędkość\nzostają między panelem a makietą;\nDayAxis i TimeBar korzystają ze wspólnej sesji
 Component -> Scene : dispose()
 Scene -> Energy : dispose()
 Scene -> Scene : zatrzymanie pętli,\nzwolnienie bloom, composer i renderera

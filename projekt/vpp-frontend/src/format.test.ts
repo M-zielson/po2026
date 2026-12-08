@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatKw, formatKwh, formatPercent, formatPln } from './format'
+import { formatKw, formatKwh, formatPercent, formatPln, formatPrice } from './format'
 
 // toLocaleString('pl-PL') oddziela tysiące twardą spacją (U+00A0) – porównujemy po jej zamianie.
 const plain = (text: string) => text.replace(/ /g, ' ')
@@ -21,6 +21,11 @@ describe('formatowanie liczb po polsku', () => {
   it('kwota z dwoma miejscami po przecinku', () => {
     expect(formatPln(148.654)).toBe('148,65 zł')
     expect(formatPln(-12.5)).toBe('-12,50 zł')
+  })
+
+  it('cena za kilowatogodzinę', () => {
+    expect(formatPrice(0.5712)).toBe('0,57 zł/kWh')
+    expect(formatPrice(-0.09)).toBe('-0,09 zł/kWh')
   })
 
   it('ułamek jako procent', () => {

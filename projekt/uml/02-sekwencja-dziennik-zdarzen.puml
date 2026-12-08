@@ -3,7 +3,7 @@ title Sekwencja - dziennik zdarzeń doby i pobranie CSV (M3, wzorzec Observer)
 autonumber
 
 actor Operator
-participant "Panel operatora\n(EventLog.tsx)" as Panel
+participant "Panel operatora\n(DayAxis, EventLog, CsvButton)" as Panel
 participant "WebServer\n(vpp-app)" as Server
 participant "SimulationService\n(vpp-app)" as Service
 participant "Simulation\n(vpp-engine)" as Engine
@@ -40,10 +40,11 @@ Service -> Log : events()
 Log --> Service : zdarzenia posortowane po czasie
 Service --> Server : SimulationResponse(result, metrics, events, priceSource)
 Server --> Panel : 200 JSON
-Panel --> Operator : lista „17:45 · Magazyn rozładowany”
+Panel -> Panel : eventRows(), placeEvents()
+Panel --> Operator : kropki na osi doby i dziennik\n„17:45 Magazyn rozładowany”
 
 == Przejście do chwili zdarzenia ==
-Operator -> Panel : klik zdarzenia
+Operator -> Panel : klik kropki albo wpisu w dzienniku
 Panel -> Panel : selectStep(indeks kwadransu)
 note right of Panel
   Wspólna sesja: panel i makieta 3D

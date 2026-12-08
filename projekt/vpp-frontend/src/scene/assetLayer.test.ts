@@ -9,7 +9,7 @@ function asset(id: string, type: AssetType, pvPeakKw = 0): AssetConfig {
   return { id, type, name: id, pvPeakKw, ratedPowerKw: 50, capacityKwh: 200, dwellings: 0, position: { x: 0, z: 0 } }
 }
 
-const OFF: AssetLook = { pvGlow: 0, windowsLit: 0, rotorRps: 0 }
+const OFF: AssetLook = { failed: false, pvGlow: 0, windowsLit: 0, rotorRps: 0 }
 
 function find(model: THREE.Object3D, part: string) {
   let found: THREE.Object3D | undefined
@@ -72,6 +72,20 @@ describe('warstwa obiektów makiety', () => {
     layer.apply(new Map([['battery', { ...OFF, battery: { soc: 0, mode: 'idle' } }]]))
     expect(level.scale.y).toBeGreaterThan(0) // pusty magazyn nadal ma widoczne dno słupka
   })
+
+  it.each([['panele', block, 'pv'], ['łopaty wiatraka', wind, 'blade'], ['bryła magazynu', battery, 'battery-body']])(
+    'awaria: %s na czerwono, a po niej zwykły wygląd', (_, model, part) => {
+      const layer = createAssetLayer(models)
+      const { material } = find(model, part)
+      layer.apply(new Map([[model.name, { ...OFF, failed: true }]]))
+      expect(material.emissive.equals(LOOK_COLORS.failure)).toBe(true)
+      expect(material.emissiveIntensity).toBeGreaterThan(0)
+      layer.apply(new Map([[model.name, OFF]]))
+      expect(material.emissiveIntensity).toBe(0)
+      layer.apply(new Map([[model.name, { ...OFF, failed: true }]]))
+      layer.apply(null)
+      expect(material.emissiveIntensity).toBe(0)
+    })
 
   it('przyłącze: bursztyn przy imporcie, zieleń przy eksporcie, zgaszone bez wymiany', () => {
     const layer = createAssetLayer(models)

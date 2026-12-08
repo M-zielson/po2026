@@ -20,6 +20,7 @@
 .asset-details dl { display: grid; grid-template-columns: 1fr; gap: 5px; margin: 24px 0; }
 .asset-details dt { font-size: .8rem; color: var(--muted); }
 .asset-details dd { margin: 0 0 14px; font-variant-numeric: tabular-nums; }
+.asset-details .asset-failure { color: var(--error); font-weight: 600; }
 .scene-note { margin-top: auto; font-size: .75rem; line-height: 1.6; color: var(--muted); }
 .scene-error { position: absolute; top: 75px; margin: 24px; padding: 16px; background: #fff; color: #873521; border-radius: 6px; }
 .estate-directory { margin-top: 20px; }

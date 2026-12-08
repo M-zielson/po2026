@@ -29,7 +29,7 @@ describe('modele zasobów', () => {
     disposeObjects(withPv)
   })
 
-  it('nazywa części zmieniane w czasie doby (okna z numerami, panele, wirnik, słupek, przyłącze)', () => {
+  it('nazywa części zmieniane w czasie doby (okna z numerami, panele, wirnik, magazyn, przyłącze)', () => {
     const parts = (model: THREE.Object3D) => {
       const found: string[] = []
       model.traverse(o => { if (o.userData.part) found.push(o.userData.part) })
@@ -41,8 +41,8 @@ describe('modele zasobów', () => {
     expect(windows).toEqual(windows.map((_, i) => i)) // kolejne numery od 0, bez powtórzeń
     expect(windows.length).toBeGreaterThan(20)
     expect(parts(block).filter(p => p === 'pv')).toHaveLength(2)
-    expect(parts(assetModel(asset('WIND_TURBINE')))).toEqual(['rotor'])
-    expect(parts(assetModel(asset('BATTERY')))).toEqual(['battery-level'])
+    expect(parts(assetModel(asset('WIND_TURBINE')))).toEqual(['rotor', 'blade', 'blade', 'blade'])
+    expect(parts(assetModel(asset('BATTERY')))).toEqual(['battery-body', 'battery-level'])
     expect(parts(assetModel(asset('GRID')))).toEqual(['grid-body'])
     disposeObjects(block)
   })

@@ -48,6 +48,7 @@ export function EstateScene({ estate, selectedId, onSelect, moment }: {
         <li><i style={{ background: FLOW_COLORS.purple }} />magazyn (słupek na dachu: naładowanie)</li>
         <li><i style={{ background: LOOK_COLORS.pv.getStyle() }} />panele: świecą przy produkcji</li>
         <li><i style={{ background: LOOK_COLORS.window.getStyle() }} />okna po zmroku: zużycie budynku</li>
+        <li><i style={{ background: LOOK_COLORS.failure.getStyle() }} />awaria: panele, wiatrak albo magazyn</li>
       </ul>
       <p className="scene-directions">x → wschód · z → południe · punkty płyną w kierunku przepływu</p>
     </div>

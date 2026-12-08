@@ -1,6 +1,8 @@
 import type { EChartsCoreOption } from 'echarts/core'
 import type { ChartSeries } from './chartData'
 import type { ComparisonSeries } from './comparison'
+import { formatKw } from './format'
+import type { OutageBand } from './operatorSettings'
 
 /** Kolory wykresów zależne od jasnego / ciemnego motywu strony. */
 export interface ChartColors {
@@ -24,6 +26,7 @@ const COLOR = {
   sun: '#facc15',
   rule: '#3b82f6',
   priceStrategy: '#e0a100',
+  outage: '#e11d48',
 }
 
 function number(value: number, digits: number): string {
@@ -65,8 +68,71 @@ function line(name: string, data: number[], color: string, extra: object = {}) {
   return { name, type: 'line', data, showSymbol: false, smooth: false, lineStyle: { width: 2 }, color, ...extra }
 }
 
-/** Wykres 1: moc osiedla – produkcja, zużycie, import i eksport [kW]. */
-export function powerChart(series: ChartSeries, colors: ChartColors): EChartsCoreOption {
+/** Najwięcej nazw w podpisie pasa; reszta jako „i 3 więcej”, żeby podpis nie zasłonił wykresu. */
+const MAX_BAND_NAMES = 2
+
+/** Ile kwadransów osi zajmuje podpis pasa na szerokim i wąskim ekranie. */
+export const BAND_LABEL_STEPS = { wide: 8, narrow: 32 }
+
+/**
+ * Usuwa nazwy z pasów, których podpis wszedłby na następny pas albo za koniec wykresu.
+ * Pas zostaje, a pełna lista awarii z godzinami jest w opisie ustawień nad wynikami.
+ */
+export function fitBandLabels(bands: OutageBand[], stepCount: number, labelSteps: number): OutageBand[] {
+  return bands.map((band, i) => {
+    const room = (bands[i + 1]?.first ?? stepCount) - band.first
+    return room >= labelSteps ? band : { ...band, names: [] }
+  })
+}
+
+function bandLabel(names: string[]): string {
+  if (names.length === 0) return ''
+  const hidden = names.length - MAX_BAND_NAMES
+  const shown = hidden > 0 ? [...names.slice(0, MAX_BAND_NAMES), `i ${hidden} więcej`] : names
+  return ['Awaria:', ...shown].join('\n')
+}
+
+/**
+ * Pasy awarii jako osobna seria bez danych i nazwy: nie ma jej w legendzie, więc ukrycie
+ * np. produkcji nie chowa pasów. Pas kończy się tam, gdzie zaczyna się pierwszy sprawny kwadrans.
+ */
+function outageAreas(bands: OutageBand[], labels: string[], colors: ChartColors): object[] {
+  if (bands.length === 0) return []
+  return [{
+    type: 'line',
+    data: [],
+    silent: true,
+    tooltip: { show: false },
+    markArea: {
+      silent: true,
+      // Obrys: awaria tylko w ostatnim kwadransie ma na osi zerową szerokość, zostaje z niej kreska.
+      itemStyle: { color: COLOR.outage, opacity: 0.14, borderColor: COLOR.outage, borderWidth: 1 },
+      label: { position: 'insideTopLeft', color: colors.text, fontSize: 11 },
+      data: bands.map(({ first, last, names }) => [
+        { name: bandLabel(names), xAxis: first },
+        { xAxis: Math.min(last + 1, labels.length - 1) },
+      ]),
+    },
+  }]
+}
+
+/** Przerywana linia limitu przy serii eksportu; limit 0 (zakaz eksportu) też ma linię. */
+function exportLimitLine(limitKw: number | null, colors: ChartColors): object {
+  if (limitKw === null) return {}
+  return {
+    markLine: {
+      silent: true,
+      symbol: 'none',
+      lineStyle: { type: 'dashed', width: 1.5, color: COLOR.export },
+      label: { formatter: `limit eksportu ${formatKw(limitKw)}`, position: 'insideStartTop', color: colors.text },
+      data: [{ yAxis: limitKw }],
+    },
+  }
+}
+
+/** Wykres 1: moc osiedla – produkcja, zużycie, import i eksport [kW], pasy awarii i limit eksportu. */
+export function powerChart(series: ChartSeries, colors: ChartColors, outages: OutageBand[] = [],
+  exportLimitKw: number | null = null): EChartsCoreOption {
   return {
     ...base(series, colors, 'kW', 1),
     yAxis: valueAxis('kW', colors),
@@ -74,13 +140,14 @@ export function powerChart(series: ChartSeries, colors: ChartColors): EChartsCor
       line('Produkcja', series.productionKw, COLOR.production, { areaStyle: { opacity: 0.15 } }),
       line('Zużycie', series.consumptionKw, COLOR.consumption),
       line('Import z sieci', series.importKw, COLOR.import),
-      line('Eksport do sieci', series.exportKw, COLOR.export),
+      line('Eksport do sieci', series.exportKw, COLOR.export, exportLimitLine(exportLimitKw, colors)),
+      ...outageAreas(outages, series.labels, colors),
     ],
   }
 }
 
-/** Wykres 2: magazyn – stan naładowania [kWh] i moc ładowania / rozładowania [kW] na drugiej osi. */
-export function batteryChart(series: ChartSeries, colors: ChartColors): EChartsCoreOption {
+/** Wykres 2: magazyn – stan naładowania [kWh] i moc ładowania / rozładowania [kW] na drugiej osi, pasy awarii magazynu. */
+export function batteryChart(series: ChartSeries, colors: ChartColors, outages: OutageBand[] = []): EChartsCoreOption {
   return {
     ...base(series, colors, '', 1),
     yAxis: [valueAxis('kWh', colors), { ...valueAxis('kW', colors), splitLine: { show: false } }],
@@ -91,6 +158,7 @@ export function batteryChart(series: ChartSeries, colors: ChartColors): EChartsC
     series: [
       line('Stan naładowania [kWh]', series.socKwh, COLOR.soc, { areaStyle: { opacity: 0.15 } }),
       line('Moc magazynu [kW] (+ ładowanie)', series.batteryKw, COLOR.battery, { yAxisIndex: 1 }),
+      ...outageAreas(outages, series.labels, colors),
     ],
   }
 }

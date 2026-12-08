@@ -8,7 +8,7 @@ import { formatKwh, formatPln } from '../format'
 import { comparisonRequest, settingsCaption } from '../operatorSettings'
 import { priceCaption, priceFallbackNotice } from '../prices'
 import type { EstateConfig, PriceSource, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
-import { usePrefersDark } from '../usePrefersDark'
+import { usePrefersDark } from '../useMediaQuery'
 
 /** Dziennik jednej strategii w wersji do czytania (bez wyboru kwadransa – porównanie nie zmienia sesji panelu). */
 function CompactEventLog({ title, response, labels }: { title: string; response: SimulationResponse; labels: string[] }) {

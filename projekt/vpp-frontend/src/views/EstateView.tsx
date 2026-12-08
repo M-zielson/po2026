@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { AssetReading } from '../components/AssetReading'
 import { formatKw, formatKwh } from '../format'
+import { failedAssets, outageStatus } from '../operatorSettings'
 import { consumptionPeaks } from '../scene/assetLook'
 import { EstateScene } from '../scene/EstateScene'
 import { cableFlows, dayMaxKw, injection } from '../scene/flows'
@@ -55,8 +56,13 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
   const maxKw = useMemo(() => dayMaxKw(network, steps), [network, steps])
   const step = steps[index]
   const peaks = useMemo(() => consumptionPeaks(steps), [steps])
-  const moment = useMemo(() => (step ? { step, flows: cableFlows(network, step), maxKw, peaks } : null),
-    [network, step, maxKw, peaks])
+  // Awarie z wyniku, nie z formularza – makieta pokazuje policzoną dobę.
+  const outages = response?.result.settings.outages
+  const label = labels[index] ?? ''
+  const moment = useMemo(() => (step
+    ? { step, flows: cableFlows(network, step), maxKw, peaks, failed: failedAssets(outages ?? [], label) } : null),
+    [network, step, maxKw, peaks, outages, label])
+  const status = selected && outageStatus(selected, outages ?? [], label)
 
   return (
     <section className="estate">
@@ -91,6 +97,7 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
                 {selected.dwellings > 0 && <><dt>Liczba lokali</dt><dd>{selected.dwellings}</dd></>}
                 {selected.ratedPowerKw > 0 && <><dt>Moc znamionowa</dt><dd>{selected.ratedPowerKw} kW</dd></>}
                 {selected.capacityKwh > 0 && <><dt>Pojemność</dt><dd>{selected.capacityKwh} kWh</dd></>}
+                {status && <><dt>Stan</dt><dd className="asset-failure">{status}</dd></>}
                 {step && <CurrentPower asset={selected} step={step} />}
               </dl>
             </> : <p className="muted">Kliknij obiekt na makiecie lub wybierz go z listy.</p>}

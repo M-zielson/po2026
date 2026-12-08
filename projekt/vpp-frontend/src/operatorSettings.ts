@@ -60,14 +60,13 @@ export function outageTarget(asset: AssetConfig): string {
 }
 
 /**
- * Dodaje awarię 14:00–18:00: najpierw wiatraka, potem kolejnych elementów bez awarii,
- * żeby nowy wiersz nie nachodził od razu na poprzedni.
+ * Dodaje awarię 10:00–14:00 pierwszego elementu bez awarii, żeby nowy wiersz nie nachodził od razu na poprzedni.
+ * Zaczynamy od paneli w południe: wiatrak w bezwietrzny dzień i tak stoi, więc jego awarii nie byłoby widać.
  */
 export function addOutage(outages: AssetOutage[], assets: AssetConfig[]): AssetOutage[] {
   const available = outageAssets(assets)
-  const free = available.filter(asset => !outages.some(outage => outage.assetId === asset.id))
-  const asset = free.find(a => a.type === 'WIND_TURBINE') ?? free[0] ?? available[0]
-  return asset ? [...outages, { assetId: asset.id, from: '14:00', to: '18:00' }] : outages
+  const asset = available.find(a => !outages.some(outage => outage.assetId === a.id)) ?? available[0]
+  return asset ? [...outages, { assetId: asset.id, from: '10:00', to: '14:00' }] : outages
 }
 
 /** Zmienia jedną awarię; gdy nowy początek wypada po końcu, koniec przesuwa się na godzinę po początku. */
@@ -102,12 +101,62 @@ export function comparisonRequest({ date, weather, prices, outages, exportLimitK
   return { date, weather, prices, outages, exportLimitKw }
 }
 
-/** Np. „Wiatrak 14:00–18:00”; serwer odsyła godziny z sekundami (14:00:00), a koniec doby to 24:00. */
-function outageLabel({ assetId, from, to }: AssetOutage, assets: AssetConfig[]): string {
+/** Nazwa zepsutego elementu; nieznany element pod swoim id. */
+function targetName(assetId: string, assets: AssetConfig[]): string {
   const asset = assets.find(a => a.id === assetId)
-  const name = asset ? outageTarget(asset) : assetId
+  return asset ? outageTarget(asset) : assetId
+}
+
+/** Np. „14:00–18:00”; serwer odsyła godziny z sekundami (14:00:00), a koniec doby to 24:00. */
+function outageHours({ from, to }: AssetOutage): string {
   const end = to.slice(0, 5)
-  return `${name} ${from.slice(0, 5)}–${end === END_OF_DAY ? '24:00' : end}`
+  return `${from.slice(0, 5)}–${end === END_OF_DAY ? '24:00' : end}`
+}
+
+/**
+ * Czy awaria trwa w kwadransie o danej etykiecie („HH:mm”, powtórzona godzina „02:15 (2)”).
+ * Zasada jak w AssetOutage.isActiveAt: początek się wlicza, koniec nie, koniec 00:00 = koniec doby.
+ */
+function isActive({ from, to }: AssetOutage, label: string): boolean {
+  const time = label.slice(0, 5)
+  const end = to.slice(0, 5)
+  return time >= from.slice(0, 5) && (end === END_OF_DAY || time < end)
+}
+
+/** Id elementów zepsutych w kwadransie o danej etykiecie. */
+export function failedAssets(outages: AssetOutage[], label: string): Set<string> {
+  return new Set(outages.filter(outage => isActive(outage, label)).map(outage => outage.assetId))
+}
+
+/** Stan elementu do inspektora, np. „awaria paneli 10:00–14:00”; null = element działa. */
+export function outageStatus(asset: AssetConfig, outages: AssetOutage[], label: string): string | null {
+  const outage = outages.find(o => o.assetId === asset.id && isActive(o, label))
+  return outage ? `${BUILDINGS.includes(asset.type) ? 'awaria paneli' : 'awaria'} ${outageHours(outage)}` : null
+}
+
+/** Pas awarii na wykresie: kwadranse od first do last włącznie, w których zepsute jest to samo. */
+export interface OutageBand {
+  first: number
+  last: number
+  names: string[]
+}
+
+/**
+ * Pasy awarii z etykiet kwadransów wykresu. Nakładające się awarie różnych elementów dają osobne,
+ * rozłączne pasy z pełną listą zepsutych elementów, więc ich podpisy nie leżą na sobie.
+ * W dni zmiany czasu liczą się kwadranse, które naprawdę były: pominięta godzina nie ma pasa, powtórzona ma go dwa razy.
+ */
+export function outageBands(outages: AssetOutage[], labels: string[], assets: AssetConfig[]): OutageBand[] {
+  const bands: OutageBand[] = []
+  let previous = ''
+  labels.forEach((label, i) => {
+    const failed = [...failedAssets(outages, label)]
+    const key = failed.join('|')
+    if (key && key === previous) bands[bands.length - 1].last = i
+    else if (key) bands.push({ first: i, last: i, names: failed.map(id => targetName(id, assets)) })
+    previous = key
+  })
+  return bands
 }
 
 /**
@@ -118,7 +167,7 @@ export function settingsCaption({ batteryMode, outages, exportLimitKw }: Setting
   const parts: string[] = []
   if (batteryMode && batteryMode !== 'AUTO') parts.push(`magazyn: ${BATTERY_MODE_LABEL[batteryMode]}`)
   if (outages?.length) {
-    parts.push(`${outages.length === 1 ? 'awaria' : 'awarie'}: ${outages.map(o => outageLabel(o, assets)).join(', ')}`)
+    parts.push(`${outages.length === 1 ? 'awaria' : 'awarie'}: ${outages.map(o => `${targetName(o.assetId, assets)} ${outageHours(o)}`).join(', ')}`)
   }
   if (exportLimitKw != null) parts.push(exportLimitKw === 0 ? 'bez eksportu do sieci' : `limit eksportu ${formatKw(exportLimitKw)}`)
   return parts.length ? parts.join(' · ') : null

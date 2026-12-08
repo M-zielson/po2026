@@ -7,14 +7,14 @@ actor Operator
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
         component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans i assetId)" as Session
-        component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts)" as Panel
-        component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu)" as Controls
+        component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts z pasami\nawarii i linią limitu)" as Panel
+        component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu; awarie\nw kwadransach doby)" as Controls
         component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz, TimeBar)" as Scene
         component "ComparisonView\n(#/porownanie: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
         component "energyLayer.ts\n(świecące kable,\npłynące punkty)" as Energy
-        component "assetLook.ts + assetLayer.ts\n(panele, okna, wirnik,\nsłupek magazynu, przyłącze)" as Looks
+        component "assetLook.ts + assetLayer.ts\n(panele, okna, wirnik,\nsłupek magazynu, przyłącze,\nczerwone części przy awarii)" as Looks
         component "sky.ts\n(pozycja słońca NOAA,\nniebo dzień / zmierzch / noc)" as Sky
         component "Three.js\nWebGLRenderer, OrbitControls,\nEffectComposer + UnrealBloomPass" as Three
         Session --> Panel : formularz, wynik i serie
@@ -24,7 +24,8 @@ node "Przeglądarka" {
         Session --> Scene : wynik, kwadrans i assetId
         Scene --> Session : selectStep() z paska czasu
         Scene --> Flows : zasoby, StepResult
-        Scene --> Models : estate, selectedId,\nsetMoment(krok, przepływy, skale)
+        Scene --> Controls : failedAssets(), outageStatus()
+        Scene --> Models : estate, selectedId,\nsetMoment(krok, przepływy,\nskale, zepsute obiekty)
         Models --> Energy : setFlows(), animate(dt)
         Models --> Sky : czas kroku, położenie osiedla
         Models --> Looks : StepResult, jasność dnia;\napply(), animate(dt)

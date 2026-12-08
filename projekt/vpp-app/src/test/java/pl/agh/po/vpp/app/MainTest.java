@@ -211,6 +211,6 @@ class MainTest {
                 "--estate", ESTATE, "--out", dir.resolve("w.csv").toString());
 
         assertThat(exitCode).isEqualTo(Main.EXIT_OK);
-        assertThat(out()).contains("Ceny: syntetyczne\n").doesNotContain("PSE");
+        assertThat(out()).contains("Ceny: syntetyczne" + System.lineSeparator()).doesNotContain("PSE");
     }
 }

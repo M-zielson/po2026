@@ -15,6 +15,7 @@ public final class Battery implements Storage {
     private final double initialKwh;
     private double socKwh;
     private double equivalentFullCycles;
+    private AssetState assetState = AssetState.RUNNING;
 
     public Battery(String id, double capacityKwh, double ratedPowerKw, double minKwh,
                    double maxKwh, double initialKwh, double roundTripEfficiency) {
@@ -50,6 +51,12 @@ public final class Battery implements Storage {
 
     public double equivalentFullCycles() { return equivalentFullCycles; }
 
+    public AssetState assetState() { return assetState; }
+
+    public void setState(AssetState state) {
+        assetState = java.util.Objects.requireNonNull(state);
+    }
+
     /** Przywraca warunki początkowe przed ponowną symulacją doby. */
     public void reset() {
         socKwh = initialKwh;
@@ -61,6 +68,7 @@ public final class Battery implements Storage {
         if (!Double.isFinite(requestedKw) || !Double.isFinite(stepHours) || stepHours <= 0) {
             throw new IllegalArgumentException("Moc musi być skończona, a czas skończony i dodatni");
         }
+        if (assetState != AssetState.RUNNING) return 0;
         double power = Math.clamp(requestedKw, -ratedPowerKw, ratedPowerKw);
         double before = socKwh;
         if (power >= 0) {

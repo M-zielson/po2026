@@ -1,11 +1,12 @@
 @startuml
-title Symulacja doby M2 przez interfejsy domain
+title Symulacja doby M3 ze sterowaniem operatora
 autonumber
 participant Klient
 participant Simulation as Sim
 participant WeatherProvider as Weather
 participant PriceProvider as Prices
 participant VirtualPowerPlant as VPP
+participant OutageSchedule as Outages
 participant SimulationListener as Listener
 Klient -> Sim : run(timeline)
 Sim -> Sim : sprawdź strefę i czas kroku
@@ -18,13 +19,27 @@ note right of Sim
 Błąd danych przerywa przebieg przed onStep.
 Silnik nie zależy od vpp-data ani vpp-app.
 end note
-Sim -> VPP : reset() — początkowy SoC i cykle
+Sim -> VPP : reset() - początkowy SoC, cykle i stany zasobów
 loop timeline.steps(): zwykle 96, DST 92/100 kroków
     Sim -> Sim : Conditions(time, weather[i], prices[i])
     Sim -> VPP : batteryState() — stan przed krokiem
     Sim -> VPP : step(conditions, timeline.stepHours())
+    VPP -> Outages : apply(time) w strefie osiedla
+    Outages -> Outages : awarie [from,to), koniec 00:00 = koniec doby
+    note right of Outages
+      Budynek: tylko stan roofPv, pobór pozostaje.
+      Wiatrak i magazyn: wyłączenie całego zasobu.
+      Po przedziale przywrócenie wcześniejszego stanu.
+    end note
+    VPP -> VPP : produkcja, pobór, strategia i tryb baterii
+    VPP -> VPP : rzeczywista moc baterii, redukcja nadwyżki eksportu
+    VPP -> VPP : AssetFlow i walidacja bilansu po ograniczeniach
     VPP --> Sim : zwalidowany StepResult
     Sim -> Listener : onStep(step)
+    Sim -> VPP : exportLimitReached()
+    opt limit faktycznie ograniczył krok
+        Sim -> Listener : onExportLimitReached(time)
+    end
     Sim -> VPP : batteryState() — stan po kroku
     opt przejście do pełnego lub pustego magazynu
         Sim -> Listener : onBatteryFull(time) / onBatteryEmpty(time)

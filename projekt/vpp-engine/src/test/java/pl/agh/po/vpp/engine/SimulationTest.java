@@ -81,12 +81,14 @@ class SimulationTest {
     }
 
     @Test
-    void blednaStrefaINieobslugiwaneUstawienia() {
+    void blednaStrefaILimitEksportu() {
         assertThatThrownBy(() -> simulation(WEATHER, PRICES, List.of()).run(
                 Timeline.of(LocalDate.of(2026, 11, 13), ZoneId.of("UTC"))))
                 .isInstanceOf(IllegalArgumentException.class);
         var settings = new OperatorSettings(null, null, List.of(), 0.0, 42);
-        assertThatThrownBy(() -> new Simulation(new VirtualPowerPlant(List.of(), "g", List.of()),
-                LOCATION, settings, WEATHER, PRICES, List.of())).isInstanceOf(IllegalArgumentException.class);
+        var result = new Simulation(new VirtualPowerPlant(List.of(), "g", List.of()),
+                LOCATION, settings, WEATHER, PRICES, List.of())
+                .run(Timeline.of(LocalDate.of(2026, 11, 13), LOCATION.zone()));
+        assertThat(result.steps()).allSatisfy(step -> assertThat(step.exportKw()).isZero());
     }
 }

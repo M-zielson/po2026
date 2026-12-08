@@ -307,7 +307,7 @@ w konsoli. `SimulationService` tworzy nowy dziennik dla każdej doby, więc dost
 |---|---|---|
 | `BATTERY_FULL` | `onBatteryFull` silnika | magazyn właśnie się zapełnił |
 | `BATTERY_EMPTY` | `onBatteryEmpty` silnika | magazyn właśnie się rozładował |
-| `EXPORT_LIMIT` | `onExportLimitReached` silnika | eksport obcięty do limitu operatora; kilka kwadransów z rzędu to jedno zdarzenie (silnik zgłosi to, gdy obsłuży limit) |
+| `EXPORT_LIMIT` | `onExportLimitReached` silnika | eksport obcięty do limitu operatora; kilka kwadransów z rzędu to jedno zdarzenie (silnik zgłasza każdy ograniczony krok) |
 | `GRID_IMPORT_START` | `onStep` | osiedle zaczyna pobierać z sieci po okresie oddawania |
 | `GRID_EXPORT_START` | `onStep` | osiedle zaczyna oddawać do sieci po okresie poboru |
 | `PEAK_IMPORT` | `onFinished` | kwadrans z największym poborem z sieci, z mocą w opisie |
@@ -411,8 +411,8 @@ Stan początkowy i sprawność można przekazać do EstateBuilder przez BatteryC
 Każdy przebieg Simulation.run przywraca początkowy SoC i zeruje licznik cykli.
 Zdarzenia pełnego i pustego magazynu pojawiają się przy przejściu do granicy fizycznej,
 ze znacznikiem czasu początku kroku, po onStep.
-Osiedle bez magazynu nadal bilansuje się przez GRID. Wymiana z siecią jest nieograniczona.
-Ręczne tryby magazynu, awarie i limit eksportu należą do kolejnych etapów.
+Osiedle bez magazynu nadal bilansuje się przez GRID. Import pozostaje nieograniczony;
+eksport respektuje opcjonalny `exportLimitKw`.
 Pogoda pochodzi z wybranego providera syntetycznego lub Open-Meteo z cache.
 
 ### M3.1 · Strategia cenowa
@@ -627,7 +627,7 @@ Każdy błąd wraca jako JSON `{"error": "czytelny komunikat"}`:
 
 | Kod | Kiedy |
 |---|---|
-| `400` | złe zapytanie (JSON, wartości, ustawienia operatora – z listą `problems`), brak cen CSV dla doby albo ustawienia, których silnik jeszcze nie obsługuje |
+| `400` | złe zapytanie (JSON, wartości, ustawienia operatora – z listą `problems`), brak cen CSV dla doby albo niepoprawne ustawienia operatora |
 | `503` | brak pogody: bez internetu dla dnia spoza cache albo dzień dalej niż 15 dni naprzód |
 | `500` | błąd silnika (np. niezgodny bilans) albo konfiguracji – szczegóły w logu serwera |
 
@@ -663,11 +663,30 @@ Złe zapytanie dostaje `400` z listą `problems` – każdy problem ma ścieżk�
 }
 ```
 
-Poprawność ustawień to co innego niż ich obsługa w silniku: poprawne ręczne tryby magazynu, awarie
-i limit eksportu silnik M2 nadal odrzuca (`400` „Silnik nie obsługuje jeszcze…”). Dzięki walidacji
-przed silnikiem operator widzi najpierw prawdziwy błąd (np. literówkę w id), a gdy silnik zacznie
-obsługiwać te ustawienia, złe dane nie przejdą po cichu. Panel pokazuje każdy problem w osobnej linii
+Silnik obsługuje ręczne tryby magazynu, awarie i limit eksportu. Walidacja przed silnikiem
+nadal odrzuca niepoprawne ustawienia. Panel pokazuje każdy problem w osobnej linii
 pod komunikatem błędu (`ApiError.problems` w `api.ts`).
+
+### Sterowanie silnikiem M3
+
+- `AUTO`: decyduje strategia regułowa lub cenowa.
+- `HOLD_FOR_EVENING`: przed 17:00 w strefie osiedla blokuje ujemne polecenie mocy baterii,
+  ale dopuszcza ładowanie (również z sieci, jeżeli proponuje je strategia). Od 17:00 deleguje
+  decyzję do strategii. Zasada dotyczy chwili początku kroku.
+- `CHARGE_NOW`: żąda ładowania mocą znamionową, także z sieci. Fizyczne limity mocy,
+  pojemności i dostępność baterii mają pierwszeństwo.
+- Awaria budynku wyłącza wyłącznie jego dachowe PV; zużycie pozostaje aktywne. Awaria
+  wiatraka lub baterii zeruje ich moc. SoC i licznik cykli baterii podczas awarii nie zmieniają się.
+  Przedziały są lokalne, `[from,to)`; koniec `00:00` oznacza koniec doby. W powtórzonej
+  godzinie DST przedział obowiązuje dla obu wystąpień. Po awarii wraca wcześniejszy stan
+  zasobu, a ponowne uruchomienie symulacji odtwarza stan początkowy.
+- `ExportLimit` opakowuje `ManualOverride`: najpierw koryguje polecenie baterii, aby ograniczyć
+  eksport. Po wykonaniu polecenia przez baterię VPP redukuje pozostałą nadwyżkę proporcjonalnie
+  w PV i wiatraku. `productionKw` i `AssetFlow` pokazują moc rzeczywiście dostarczoną,
+  po redukcji. Zużycie nie jest ograniczane; bilans pozostaje zachowany.
+- `onExportLimitReached(time)` następuje po `onStep` w każdym kroku, w którym limit zmienił
+  sterowanie i osiągnięto granicę eksportu albo zredukowano produkcję. Sam eksport równy
+  limitowi bez ingerencji nie generuje zdarzenia. Dziennik łączy kolejne ograniczone kroki.
 
 Testy integracyjne (`WebServerTest`) uruchamiają prawdziwy serwer na losowym porcie i wysyłają
 prawdziwe zapytania HTTP; prawdziwa pogoda pochodzi z dni zapisanych w repo, bez internetu.
@@ -824,8 +843,8 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   prawdziwy także po zmianie formularza. Nachodzące na siebie awarie jednego elementu odrzuca serwer
   (patrz [Walidacja zapytania](#walidacja-zapytania)). Porównanie strategii przejmuje z panelu awarie i limit,
   ale nie tryb magazynu, bo zastąpiłby decyzje obu strategii.
-  **Silnik nie obsługuje jeszcze tych ustawień**: wartości inne niż domyślne kończą się komunikatem
-  „Silnik nie obsługuje jeszcze…”, a poprzedni wynik zostaje na ekranie.
+  Silnik obsługuje te ustawienia. Awaria baterii ma pierwszeństwo przed ręcznym ładowaniem;
+  limit eksportu zachowuje bilans przez redukcję produkcji, gdy magazyn nie przyjmie nadwyżki.
 - **Karty KPI** z planu projektu: import, eksport, samowystarczalność i koszt dnia, a pod nimi
   pozostałe metryki (patrz [Metryki doby](#metryki-doby-kpi)).
 

@@ -22,10 +22,7 @@ public final class Simulation {
         this.weatherProvider = Objects.requireNonNull(weatherProvider);
         this.priceProvider = Objects.requireNonNull(priceProvider);
         this.listeners = List.copyOf(listeners);
-        if (settings.batteryMode() != BatteryMode.AUTO
-                || !settings.outages().isEmpty() || settings.hasExportLimit()) {
-            throw new IllegalArgumentException("Silnik nie obsługuje jeszcze ręcznego sterowania baterią, awarii ani limitu eksportu");
-        }
+        plant.configureOperator(settings, location.zone());
     }
 
     public SimulationResult run(Timeline timeline) {
@@ -56,6 +53,9 @@ public final class Simulation {
             var step = plant.step(conditions, timeline.stepHours());
             steps.add(step);
             listeners.forEach(listener -> listener.onStep(step));
+            if (plant.exportLimitReached()) {
+                listeners.forEach(listener -> listener.onExportLimitReached(step.time()));
+            }
             var after = plant.batteryState();
             if (after.capacityKwh() > 0) {
                 if (!before.isFull() && after.isFull()) {

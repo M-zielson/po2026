@@ -1,5 +1,6 @@
-import { toChartSeries } from './chartData'
-import { formatKw, formatKwh, formatPercent, formatPln } from './format'
+import { stepHours, toChartSeries } from './chartData'
+import { dayChange } from './dayChange'
+import { formatKwh, formatNumber, formatPln, formatPrice } from './format'
 import type { ComparisonResponse, StepResult, StrategyType } from './types'
 
 /**
@@ -18,14 +19,6 @@ export function cumulativeCostPln(steps: StepResult[]): number[] {
     total += step.gridKw * hours * step.conditions.pricePlnPerKwh
     return total
   })
-}
-
-/** Długość kroku z zapisu ISO-8601 (PT15M, PT1H) w godzinach. */
-export function stepHours(duration: string): number {
-  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(duration)
-  if (!match) throw new Error(`Nieobsługiwana długość kroku: ${duration}`)
-  const [, h = '0', m = '0', s = '0'] = match
-  return Number(h) + Number(m) / 60 + Number(s) / 3600
 }
 
 export interface ComparisonSeries {
@@ -53,6 +46,8 @@ export function toComparisonSeries(response: ComparisonResponse): ComparisonSeri
 /** Wiersz tabeli: wartości obu strategii, różnica i która wypadła lepiej (null = bez oceny lub remis). */
 export interface ComparisonRow {
   label: string
+  /** Jednostka przy nazwie wiersza, a nie przy każdej liczbie: tabela mieści się wtedy na telefonie. */
+  unit: string
   rule: string
   price: string
   difference: string
@@ -67,48 +62,59 @@ function better(rule: number | null, price: number | null, goal: 'lower' | 'high
   return priceWins ? 'PRICE_BASED' : 'RULE_BASED'
 }
 
-/** Różnica ze znakiem: „+14,11 zł”, „−3,2 kWh”, „±0,00 zł”. */
-function signed(value: number, format: (abs: number) => string, tie: number): string {
-  if (Math.abs(value) < tie) return `±${format(0)}`
-  return `${value > 0 ? '+' : '−'}${format(Math.abs(value))}`
+/** Różnica ze znakiem: „+14,11”, „−3,2”, a bez różnicy „0,0”. */
+function signed(value: number, digits: number): string {
+  const text = formatNumber(Math.abs(value), digits)
+  return text === formatNumber(0, digits) ? text : `${value > 0 ? '+' : '−'}${text}`
+}
+
+/** Mniejszej różnicy w magazynie nie widać po zaokrągleniu, więc korekta kosztu nic by nie zmieniła. */
+const SAME_KWH = 0.05
+
+/** Czy strategie kończą dobę z inną ilością energii w magazynie; dopiero wtedy koszt wymaga korekty. */
+function storesDifferently(response: ComparisonResponse): boolean {
+  return Math.abs(response.comparison.finalSocDifferenceKwh) >= SAME_KWH
 }
 
 export function comparisonRows(response: ComparisonResponse): ComparisonRow[] {
   const r = response.ruleBased.metrics
   const p = response.priceBased.metrics
   const c = response.comparison
-  const pp = (fraction: number) => `${(100 * fraction).toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} pp`
+  const percent = (fraction: number | null) => fraction === null ? '—' : formatNumber(100 * fraction, 1)
+  const energy = (value: number) => formatNumber(value, 1)
+  const money = (value: number) => formatNumber(value, 2)
+  const stored = storesDifferently(response)
   return [
     {
-      label: 'Koszt dnia', rule: formatPln(r.netCostPln), price: formatPln(p.netCostPln),
-      difference: signed(c.netCostDifferencePln, formatPln, 0.005),
-      better: better(r.netCostPln, p.netCostPln, 'lower', 0.005),
+      label: 'Koszt dnia', unit: 'zł', rule: money(r.netCostPln), price: money(p.netCostPln),
+      difference: signed(c.netCostDifferencePln, 2),
+      // Gdy w magazynie zostaje różna ilość energii, o wyniku rozstrzyga dopiero koszt z korektą.
+      better: stored ? null : better(r.netCostPln, p.netCostPln, 'lower', 0.005),
+    },
+    ...stored ? [{
+      label: 'Koszt z korektą o magazyn', unit: 'zł', rule: money(c.ruleAdjustedCostPln), price: money(c.priceAdjustedCostPln),
+      difference: signed(c.adjustedCostDifferencePln, 2), better: c.cheaper,
+      hint: 'koszt dnia minus wartość energii, która została w magazynie',
+    }, {
+      label: 'Magazyn na koniec doby', unit: 'kWh', rule: energy(c.ruleFinalSocKwh), price: energy(c.priceFinalSocKwh),
+      difference: signed(c.finalSocDifferenceKwh, 1), better: null,
+    }] : [],
+    {
+      label: 'Import z sieci', unit: 'kWh', rule: energy(r.importKwh), price: energy(p.importKwh),
+      difference: signed(c.importDifferenceKwh, 1), better: better(r.importKwh, p.importKwh, 'lower', 0.05),
     },
     {
-      label: 'Koszt z korektą o magazyn', rule: formatPln(c.ruleAdjustedCostPln), price: formatPln(c.priceAdjustedCostPln),
-      difference: signed(c.adjustedCostDifferencePln, formatPln, 0.005), better: c.cheaper,
-      hint: 'koszt dnia − energia w magazynie na koniec doby × średnia cena doby',
+      label: 'Eksport do sieci', unit: 'kWh', rule: energy(r.exportKwh), price: energy(p.exportKwh),
+      difference: signed(c.exportDifferenceKwh, 1), better: null,
     },
     {
-      label: 'Import z sieci', rule: formatKwh(r.importKwh), price: formatKwh(p.importKwh),
-      difference: signed(c.importDifferenceKwh, formatKwh, 0.05), better: better(r.importKwh, p.importKwh, 'lower', 0.05),
-    },
-    {
-      label: 'Eksport do sieci', rule: formatKwh(r.exportKwh), price: formatKwh(p.exportKwh),
-      difference: signed(c.exportDifferenceKwh, formatKwh, 0.05), better: null,
-    },
-    {
-      label: 'Samowystarczalność', rule: formatPercent(r.selfSufficiency), price: formatPercent(p.selfSufficiency),
-      difference: c.selfSufficiencyDifference === null ? '—' : signed(c.selfSufficiencyDifference, pp, 0.0005),
+      label: 'Samowystarczalność', unit: '%', rule: percent(r.selfSufficiency), price: percent(p.selfSufficiency),
+      difference: c.selfSufficiencyDifference === null ? '—' : `${signed(100 * c.selfSufficiencyDifference, 1)} pp`,
       better: better(r.selfSufficiency, p.selfSufficiency, 'higher', 0.0005),
     },
     {
-      label: 'Szczyt importu', rule: formatKw(r.peakImportKw), price: formatKw(p.peakImportKw),
-      difference: signed(c.peakImportDifferenceKw, formatKw, 0.05), better: better(r.peakImportKw, p.peakImportKw, 'lower', 0.05),
-    },
-    {
-      label: 'Magazyn na koniec doby', rule: formatKwh(c.ruleFinalSocKwh), price: formatKwh(c.priceFinalSocKwh),
-      difference: signed(c.finalSocDifferenceKwh, formatKwh, 0.05), better: null,
+      label: 'Szczyt importu', unit: 'kW', rule: energy(r.peakImportKw), price: energy(p.peakImportKw),
+      difference: signed(c.peakImportDifferenceKw, 1), better: better(r.peakImportKw, p.peakImportKw, 'lower', 0.05),
     },
   ]
 }
@@ -121,9 +127,35 @@ export const STRATEGY_HINT: Record<StrategyType, string> = {
   PRICE_BASED: 'Ładuje magazyn poniżej 0,50 zł/kWh, rozładowuje powyżej 0,90 zł/kWh. Pomiędzy działa jak regułowa.',
 }
 
-/** Werdykt pod tabelą, np. „Po korekcie o magazyn taniej wychodzi strategia cenowa – o 41,62 zł.” */
-export function verdict(response: ComparisonResponse): string {
+export interface Verdict {
+  /** Tańsza strategia; null = obie kosztują tyle samo. */
+  cheaper: StrategyType | null
+  /** Np. „88,17 zł taniej niż cenowa”. */
+  difference: string
+  /** Skąd różnica; null, gdy z liczb nie wynika jedna przyczyna. */
+  reason: string | null
+}
+
+/** Która strategia wychodzi taniej, o ile i dlaczego. Rozstrzyga koszt z korektą o magazyn. */
+export function verdict(response: ComparisonResponse): Verdict {
   const c = response.comparison
-  if (c.cheaper === null) return 'Po korekcie o magazyn obie strategie kosztują tyle samo.'
-  return `Po korekcie o magazyn taniej wychodzi strategia ${STRATEGY_LABEL[c.cheaper]} – o ${formatPln(Math.abs(c.adjustedCostDifferencePln))}.`
+  const stored = storesDifferently(response)
+  const other = c.cheaper === 'RULE_BASED' ? 'PRICE_BASED' : 'RULE_BASED'
+  return {
+    cheaper: c.cheaper,
+    difference: c.cheaper === null ? 'obie strategie kosztują tyle samo'
+      : `${formatPln(Math.abs(c.adjustedCostDifferencePln))} taniej niż ${STRATEGY_LABEL[other]}${stored ? ', po korekcie o magazyn' : ''}`,
+    reason: stored ? storedReason(response) : costReason(response),
+  }
+}
+
+function storedReason({ comparison: c }: ComparisonResponse): string {
+  return `Na koniec doby w magazynie zostaje ${formatKwh(c.ruleFinalSocKwh)} (regułowa) i ${formatKwh(c.priceFinalSocKwh)} (cenowa). ` +
+    `Ten prąd przyda się następnego dnia, więc odejmujemy od kosztu jego wartość po średniej cenie doby: ${formatPrice(c.averagePricePlnPerKwh)}.`
+}
+
+/** Przyczyna z dayChange („Drożej, bo…”) opisuje dobę cenową na tle regułowej, więc mówi, której strategii dotyczy. */
+function costReason({ ruleBased, priceBased }: ComparisonResponse): string | null {
+  const reason = dayChange(ruleBased, priceBased)?.reason
+  return reason ? `Cenowa wychodzi ${reason[0].toLowerCase()}${reason.slice(1)}` : null
 }

@@ -47,11 +47,12 @@ export function simulate(body: SimulationRequest, fetchFn: Fetch = fetch, signal
 }
 
 /** POST /api/compare – ta sama doba policzona strategią regułową i cenową; pole strategy jest pomijane. */
-export function compare(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<ComparisonResponse> {
+export function compare(body: SimulationRequest, fetchFn: Fetch = fetch, signal?: AbortSignal): Promise<ComparisonResponse> {
   return request<ComparisonResponse>(fetchFn, '/api/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   })
 }
 
@@ -63,7 +64,7 @@ export interface DownloadedFile {
 
 /**
  * POST /api/simulate/csv – ta sama doba jako plik CSV: wyniki kwadransów i kolumna events z dziennikiem.
- * Serwer liczy dobę od nowa; przy tym samym zapytaniu wynik jest ten sam co w panelu.
+ * Serwer liczy dobę od nowa; przy tym samym zapytaniu wynik jest ten sam co na ekranie.
  */
 export async function downloadCsv(body: SimulationRequest, fetchFn: Fetch = fetch): Promise<DownloadedFile> {
   const response = await send(fetchFn, '/api/simulate/csv', {

@@ -1,42 +1,53 @@
 @startuml
-title Statyczna makieta M2.7
+title Makieta osiedla – budowa sceny, kamera i wybór obiektu
 autonumber
 actor Operator
 participant "App / api.ts" as App
 participant WebServer as API
 participant SimulationViews as Session
-participant EstateView as View
+participant "DayView / AssetBar" as View
 participant EstateScene as Component
 participant "renderer.ts / Three.js" as Scene
 participant "models.ts / layout.ts" as Models
+participant "camera.ts" as Camera
 par wczytanie strony
     App -> API : GET /api/estate
     API --> App : EstateConfig
 else
     App -> API : GET /api/days
-    API --> App : DayRange (kalendarz panelu i porównania)
+    API --> App : DayRange (kalendarz doby i porównania)
 end
 App -> Session : estate, days, zakładka
 Session -> View : estate, selectedId, wybrany krok (opcjonalny)
-View -> Component : estate, selectedId, onSelect
+View -> Component : estate, selectedId, onSelect\n(React.lazy: Three.js po reszcie ekranu)
 Component -> Scene : createEstateScene(host, estate, onSelect)
 Scene -> Models : estateBounds(assets), assetModel(asset)
 Models --> Scene : bryły z assetId i pozycją (x, 0, z)
+Scene -> Camera : fitView(assets, kierunek, kąt widzenia, proporcje)
+Camera --> Scene : najbliższe położenie kamery,\nz którego widać wszystkie bryły
 Scene -> Scene : kamera, OrbitControls, światło, render
-Operator -> Scene : obrót / przybliżenie
-Scene -> Scene : aktualizacja kamery i render
+alt WebGL niedostępne albo plik makiety się nie wczytał
+    Component --> Operator : komunikat w miejscu makiety;\nkoszt, ustawienia i oś działają dalej
+end
+alt przeciągnięcie, Ctrl + kółko, dwa palce, przyciski
+    Operator -> Scene : obrót / przybliżenie
+    Scene -> Scene : aktualizacja kamery i render
+else samo kółko albo palec w pionie
+    Operator -> Scene : przewijanie
+    note right of Scene : zdarzenie nie trafia do OrbitControls,\nprzewija się strona
+end
 Operator -> Scene : kliknięcie bryły
 Scene -> Scene : Raycaster, odczyt assetId
 Scene -> View : onSelect(assetId)
 View -> Session : selectAsset(assetId)
 Session -> View : selectedId, ten sam krok
-View -> View : parametry obiektu i moc z flows[assetId]
+View -> View : assetReading(): moc z flows[assetId],\nstan obiektu
 View -> Component : selectedId
 Component -> Scene : select(selectedId)
 Scene -> Scene : ramka zaznaczenia i render
-Operator -> App : zmiana zakładki
+Operator -> App : przejście do porównania strategii
 Component -> Scene : dispose()
 Scene -> Models : disposeObjects(scene)
 Scene -> Scene : zwolnienie kontrolera, cieni i renderera
-note over Session : Wynik, kwadrans i wybór obiektu pozostają dostępne w panelu.
+note over Session : Wynik, kwadrans i wybór obiektu zostają do powrotu.
 @enduml

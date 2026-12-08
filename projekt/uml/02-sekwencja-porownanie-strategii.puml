@@ -4,6 +4,7 @@ autonumber
 
 actor Operator
 participant "ComparisonView\n(#/porownanie)" as View
+participant "useComparison\n(stan w App)" as Session
 participant "WebServer\n(vpp-app)" as Server
 participant "SimulationService\n(vpp-app)" as Service
 participant "WeatherProvider\n(cache + Open-Meteo\nalbo syntetyczna)" as Weather
@@ -12,15 +13,22 @@ participant "DaySimulator\n(silnik)" as Engine
 participant "MetricsCalculator\n+ EventLogListener\n(vpp-data)" as Data
 participant "StrategyComparison\n(vpp-data)" as Comparison
 
-note over View : awarie i limit eksportu z panelu\n(02-sekwencja-ustawienia-operatora)
-Operator -> View : dzień, pogoda, „Porównaj strategie”
-View -> Server : POST /api/compare\n{"date": "2025-06-21", "weather": "openmeteo"}
+note over View, Session : dzień, pogoda, ceny, awarie i limit eksportu wspólne\nz widokiem doby (02-sekwencja-ustawienia-operatora)
+Operator -> View : otwarcie zakładki albo zmiana ustawień
+View -> Session : zapytanie sesji doby
+Session -> Session : comparisonRequest(): bez strategii i trybu magazynu
+note right of Session
+  Te same ustawienia co w ostatnim wyniku: nic nie liczymy.
+  Nowa zmiana albo zamknięcie zakładki przerywa zapytanie.
+end note
+Session -> Server : POST /api/compare (200 ms po ostatniej zmianie)\n{"date": "2025-06-21", "weather": "openmeteo", "prices": "synthetic"}
 Server -> Service : compare(request)\n(pole strategy jest pomijane)
 Service -> Weather : weatherFor(timeline, location)
 alt brak pogody
     Weather --> Service : WeatherUnavailableException
     Service --> Server : WeatherUnavailableException
-    Server --> View : 503 {"error": "..."}
+    Server --> Session : 503 {"error": "..."}
+    Session --> View : błąd, poprzedni wynik i „Spróbuj ponownie”
 end
 Weather --> Service : List<Weather>
 Service -> Prices : pricesFor(timeline)
@@ -44,7 +52,8 @@ Comparison -> Comparison : sprawdza, że to ta sama doba\n(te same warunki w ka�
 Comparison -> Comparison : różnice cenowa − regułowa;\nkoszt z korektą = koszt − magazyn na koniec × średnia cena
 Comparison --> Service : StrategyComparison (z tańszą strategią albo remisem)
 Service --> Server : ComparisonResponse(ruleBased, priceBased, comparison)
-Server --> View : 200 JSON
-View -> View : tabela KPI (lepsza wartość wyróżniona),\nkoszt narastająco, magazyn na tle ceny, dwa dzienniki
-View --> Operator : „Po korekcie o magazyn taniej wychodzi strategia cenowa – o 41,62 zł.”
+Server --> Session : 200 JSON
+Session --> View : ComparisonResponse
+View -> View : verdict(): tańsza strategia i przyczyna,\ncomparisonRows(): tabela, lepsza wartość wyróżniona,\nComparisonAxis: koszt, magazyn, cena i zdarzenia obu strategii
+View --> Operator : „Cenowa, 41,62 zł taniej niż regułowa, po korekcie o magazyn”
 @enduml

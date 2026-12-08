@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { createEnergyLayer } from './energyLayer'
 import type { CableFlow } from './flows'
 import type { CableNetwork } from './network'
-import { clampStep, nextStep } from './timeline'
+import { nextStep } from './timeline'
 
 const NETWORK: CableNetwork = {
   trunkZ: 0,
@@ -79,11 +79,5 @@ describe('pasek czasu', () => {
     expect(nextStep(10, 96)).toBe(11)
     expect(nextStep(95, 96)).toBe(0)
     expect(nextStep(0, 0)).toBe(0)
-  })
-
-  it('krok zawsze w zakresie doby (np. po zmianie na dobę z 92 krokami)', () => {
-    expect(clampStep(95, 92)).toBe(91)
-    expect(clampStep(-3, 96)).toBe(0)
-    expect(clampStep(5, 0)).toBe(0)
   })
 })

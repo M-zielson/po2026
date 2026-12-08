@@ -12,8 +12,3 @@ export function useMediaQuery(query: string): boolean {
   }, [query])
   return matches
 }
-
-/** Jasny / ciemny motyw strony – wykresy dobierają do niego kolory. */
-export function usePrefersDark(): boolean {
-  return useMediaQuery('(prefers-color-scheme: dark)')
-}

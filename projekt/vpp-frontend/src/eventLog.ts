@@ -1,6 +1,6 @@
 import type { EventType, SimulationEvent, StepResult } from './types'
 
-/** Wiersz dziennika w panelu: zdarzenie, numer jego kwadransu i godzina do wyświetlenia. */
+/** Wiersz dziennika doby: zdarzenie, numer jego kwadransu i godzina do wyświetlenia. */
 export interface EventRow {
   event: SimulationEvent
   /** Indeks kwadransu w result.steps; -1, gdy zdarzenie nie pasuje do żadnego kroku. */
@@ -11,7 +11,7 @@ export interface EventRow {
 
 /**
  * Łączy zdarzenia z kwadransami: czas zdarzenia to początek kroku, więc szukamy kroku o tym samym czasie.
- * Godzinę bierzemy z etykiet panelu, żeby zgadzała się z osią wykresów i paskiem czasu.
+ * Godzinę bierzemy z etykiet osi, żeby zgadzała się z osią doby.
  */
 export function eventRows(events: SimulationEvent[], steps: StepResult[], labels: string[]): EventRow[] {
   const indexByTime = new Map(steps.map((step, i) => [Date.parse(step.time), i]))

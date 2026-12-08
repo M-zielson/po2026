@@ -13,8 +13,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    // Duże biblioteki wczytują się dopiero ze swoim widokiem (React.lazy w App.tsx):
-    // Three.js z makietą, ECharts z porównaniem strategii.
+    // Three.js jest duże, ale wczytuje się osobno, po reszcie strony (React.lazy w DayView.tsx).
     chunkSizeWarningLimit: 1000,
   },
   test: {

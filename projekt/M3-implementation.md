@@ -1,6 +1,6 @@
 # M3 · Sterowanie i animacja
 
-**Termin z planu:** 9–22 grudnia 2026 r. **Stan na 8.12.2026:** funkcje są na `main`, trwa przebudowa panelu.
+**Termin z planu:** 9–22 grudnia 2026 r. **Stan na 8.12.2026:** funkcje są na `main`, trwa przebudowa strony.
 Po niej wspólny odbiór i tag `m3`.
 
 Po M2 operator widział wynik doby. W M3 może na nią wpływać: wybiera strategię, steruje magazynem, ustawia awarie
@@ -28,6 +28,8 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Przebudowa panelu: przełączniki, czcionka, wspólne kolory panelu i makiety | B | [45](https://github.com/M-zielson/po2026/pull/45) |
 | Przebudowa panelu: wynik na żywo bez „Symuluj”, różnica do ustawień domyślnych z przyczyną | B | [46](https://github.com/M-zielson/po2026/pull/46) |
 | Przebudowa panelu: oś doby zamiast trzech wykresów, dziennika i paska czasu | B | [47](https://github.com/M-zielson/po2026/pull/47) |
+| Jeden ekran: makieta nad osią doby, obok koszt i ustawienia | B | [48](https://github.com/M-zielson/po2026/pull/48) |
+| Porównanie strategii na żywo i na wspólnej osi czasu, układ na telefon | B | [48](https://github.com/M-zielson/po2026/pull/48) |
 
 ## Decyzje
 
@@ -40,22 +42,30 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
   i wiatraka. Bilans energii zgadza się wtedy w każdym kroku.
 - **Awaria magazynu ma pierwszeństwo** przed trybem „ładuj teraz”. Energia w magazynie nie zmienia się do końca awarii.
 - **Przyłącze sieci nie może się zepsuć.** Bez sieci osiedle nie zbilansuje doby, a pracy wyspowej nie modelujemy.
-- **Porównanie strategii przejmuje z panelu awarie i limit, ale nie tryb magazynu**, bo zastąpiłby on decyzje obu strategii.
-- **Kolor znaczy wszędzie to samo.** Panel, dziennik i makieta biorą kolory z jednego pliku (`palette.ts`),
+- **Porównanie strategii ma wspólne z widokiem „Doba” ustawienia oprócz trybu magazynu**, bo zastąpiłby on decyzje
+  obu strategii. Osobny formularz pozwalał porównywać inny dzień niż ten na głównym ekranie.
+- **Kolor znaczy wszędzie to samo.** Oś, dziennik i makieta biorą kolory z jednego pliku (`palette.ts`),
   a czerwony jest tylko dla awarii i błędów. Wcześniej czerwony był też pobór z sieci.
-- **Panel i makieta pokazują ustawienia z wyniku**, a nie z formularza. Po błędzie obliczeń na ekranie zostaje
+- **Oś i makieta pokazują ustawienia z wyniku**, a nie z formularza. Po błędzie obliczeń na ekranie zostaje
   poprzedni wynik, a formularz ma już nowe ustawienia.
 - **Doba liczy się sama po każdej zmianie.** Serwer liczy ją w kilkanaście milisekund, więc przycisk „Symuluj” tylko
   pozwalał oglądać wynik niezgodny z formularzem.
 - **Po przeliczeniu zostaje wybrana godzina** (wcześniej wynik wracał do 00:00). Przy liczeniu na żywo powrót
   do północy po każdej zmianie nie pozwalałby zobaczyć jej skutku.
 - **Jedna oś doby zamiast trzech wykresów.** Cena, magazyn i sieć są pod sobą na wspólnej osi czasu, więc przyczynę
-  i skutek widać bez przewijania. Promieniowanie zniknęło z panelu, bo prawie powtarza kształt produkcji; jest w CSV.
-- **Przyczynę różnicy w koszcie panel podaje tylko wtedy, gdy wynika z liczb.** Gdy import i eksport zmieniły koszt
-  podobnie, zdania nie ma i wystarczają różnice na kartach.
+  i skutek widać bez przewijania. Promieniowanie zniknęło z ekranu, bo prawie powtarza kształt produkcji; jest w CSV.
+- **Jeden ekran zamiast panelu i osobnego widoku osiedla.** Skutek ustawień widać naraz w koszcie, na makiecie i na osi.
+  Pasek czasu zniknął, bo tę samą rolę ma oś, a dane techniczne obiektów przeszły do rozwijanej tabeli.
+- **Kółko i palec w pionie przewijają stronę także nad makietą.** Na osobnym widoku mogły przybliżać i przechylać kamerę,
+  ale na głównym ekranie blokowałyby przewijanie. Makietę przybliżają przyciski, Ctrl z kółkiem i dwa palce.
+- **Jedna oś czasu w obu widokach zamiast biblioteki wykresów.** Porównanie używa tej samej osi co doba, z tą samą godziną.
+  ECharts rysował już tylko dwa wykresy, które na telefonie były nieczytelne, więc zniknął z projektu.
+- **Na telefonie koszt jest pod osią, tuż nad ustawieniami.** Nad makietą znikałby z ekranu w chwili zmiany ustawień.
+- **Przyczynę różnicy w koszcie strona podaje tylko wtedy, gdy wynika z liczb.** Gdy import i eksport zmieniły koszt
+  podobnie, zdania nie ma i wystarczają różnice przy liczbach.
 
 Dokładne zasady są w README: [Sterowanie silnikiem M3](README.md#sterowanie-silnikiem-m3),
-[Walidacja zapytania](README.md#walidacja-zapytania) i [Panel operatora](README.md#panel-operatora).
+[Walidacja zapytania](README.md#walidacja-zapytania) i [Widok Doba](README.md#widok-doba).
 
 ## Odbiór całego M3
 
@@ -68,8 +78,8 @@ mvn -B clean verify
 java -jar vpp-app/target/vpp-app.jar --serve
 ```
 
-Panel: <http://localhost:7070/#/panel>. Pogoda prawdziwa, ceny RCE i strategia regułowa są ustawione domyślnie.
-Przed każdym punktem kliknij **Wyczyść** w sekcji „Sterowanie i zdarzenia”. Doba przelicza się sama po każdej zmianie.
+Strona: <http://localhost:7070/#/doba>. Pogoda prawdziwa, ceny RCE i strategia regułowa są ustawione domyślnie.
+Przed każdym punktem kliknij **Wyczyść** pod ustawieniami. Doba przelicza się sama po każdej zmianie.
 **Wyczyść** nie zmienia strategii, więc po wierszu ze strategią cenową wróć do regułowej.
 
 ### Doba 21.06.2025
@@ -117,7 +127,7 @@ Sam zestaw scenariuszy można uruchomić z katalogu `projekt/` poleceniem
 mvn -B -pl vpp-app -am -Dtest=M3AcceptanceTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
-Odbiór wyglądu panelu i animacji wykonujemy wspólnie według poniższej listy.
+Odbiór wyglądu strony i animacji wykonujemy wspólnie według poniższej listy.
 
 Sprawdzenie lokalne 8.12.2026 — `test-compile`, `test` i `verify` zakończone sukcesem,
 386 testów JVM (w tym 12 scenariuszy odbioru) i 157 testów frontendu. Na lokalnym JDK 27
@@ -130,23 +140,32 @@ Po poprawkach odtwarzania (PR 43) `mvn -B clean verify` z JaCoCo też przechodzi
 ### Lista kontrolna
 
 - [ ] `mvn -B clean verify` i CI na `main` są zielone.
-- [ ] Wyniki w panelu zgadzają się z obiema tabelami.
+- [ ] Wyniki na stronie zgadzają się z obiema tabelami.
+- [ ] Na ekranie 1440 × 900 przy domyślnych ustawieniach widać naraz koszt, ustawienia, całą makietę i całą oś doby.
+- [ ] Dawne adresy `#/panel` i `#/osiedle` otwierają widok „Doba”.
+- [ ] Kółko myszy nad makietą przewija stronę, a z klawiszem Ctrl przybliża makietę.
+- [ ] Na telefonie palec w pionie przewija stronę i nie przechyla makiety, a w poziomie ją obraca.
 - [ ] Awaria Bloku 1 10:00–14:00 dnia 21.06.2025: pod kosztem jest „5,40 zł taniej niż przy ustawieniach domyślnych”,
-      a pod kartami przyczyna z ujemną ceną i 113,0 kWh mniejszym eksportem.
+      a pod wynikiem przyczyna z ujemną ceną i 113,0 kWh mniejszym eksportem.
 - [ ] Wybrana godzina 12:00 zostaje po zmianie strategii, limitu i dnia (także 30.03 i 26.10.2025).
 - [ ] Po zatrzymaniu serwera zmiana strategii pokazuje błąd i poprzedni wynik, a po jego uruchomieniu działa **Spróbuj ponownie**.
 - [ ] Przy awarii Bloku 1 oś doby ma czerwony pasek „10:00–14:00” i czerwone tło za produkcją, a przy limicie 50 kW
       przerywaną linię w wierszu sieci.
 - [ ] Przy limicie 50 kW oś i dziennik doby mają zdarzenie „Eksport obcięty do limitu” o 11:15.
-- [ ] Na makiecie o 12:00 panele zepsutego Bloku 1 świecą na czerwono, a inspektor pokazuje „awaria paneli 10:00–14:00”.
-      O 14:00 panele znów są niebieskie, a stan to „sprawny”. Makieta nie zmienia przy tym wysokości.
+- [ ] Na makiecie o 12:00 panele zepsutego Bloku 1 świecą na czerwono, a pasek pod makietą pokazuje „awaria paneli 10:00–14:00”.
+      O 14:00 panele znów są niebieskie, a stan to „sprawny”.
 - [ ] Odtwarzanie doby na makiecie działa płynnie: prąd płynie, wirnik się kręci, po zmroku zapalają się okna.
-- [ ] Przy odtwarzaniu w panelu pionowa linia przesuwa się przez wszystkie wiersze osi, a wartości po lewej się zmieniają.
-- [ ] Czas na osi da się zmienić kliknięciem, przeciągnięciem i strzałkami; makieta pokazuje potem tę samą godzinę.
+- [ ] Przy odtwarzaniu pionowa linia przesuwa się przez wszystkie wiersze osi, a wartości po lewej się zmieniają.
+- [ ] Czas na osi da się zmienić kliknięciem, przeciągnięciem i strzałkami; makieta pokazuje od razu tę samą godzinę.
 - [ ] Dwie awarie wiatraka, 10:00–14:00 i 12:00–16:00, kończą się komunikatem o nachodzeniu. Poprzedni wynik zostaje na ekranie.
-- [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł.
+- [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł,
+      bo cenowa kupuje z sieci o 204,0 kWh więcej. Wynik pojawia się bez naciskania przycisku.
+- [ ] Porównanie tego dnia na cenach syntetycznych: cenowa tańsza o 41,62 zł po korekcie o magazyn.
+- [ ] Awaria, limit i godzina wybrane w widoku „Doba” są też w porównaniu, a zmiana dnia w porównaniu zmienia go w „Dobie”.
+- [ ] Na telefonie oba widoki mieszczą się na szerokość, bez przewijania w bok.
+- [ ] Po przewinięciu strony w dół nic nie zasłania dziennika i tabeli „Obiekty osiedla”.
 - [ ] **Pobierz CSV** zapisuje dobę z ekranu razem z dziennikiem.
-- [ ] `java -jar vpp-app/target/vpp-app.jar --date 2025-06-21` podaje w konsoli koszt 344,07 zł, taki jak w panelu.
+- [ ] `java -jar vpp-app/target/vpp-app.jar --date 2025-06-21` podaje w konsoli koszt 344,07 zł, taki jak na stronie.
 
 Gdy wszystko się zgadza, zaznaczamy listę, zmieniamy stan M3 w README na gotowe i dajemy tag `m3`.
 

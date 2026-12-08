@@ -1,3 +1,0 @@
-.play { flex: none; width: 44px; padding: 0; border-color: var(--text); background: var(--text); color: var(--surface); }
-.speed { font-size: .85rem; color: var(--muted); }
-.time-now { font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 4ch; }

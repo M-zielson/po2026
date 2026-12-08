@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { comparisonRows, cumulativeCostPln, stepHours, toComparisonSeries, verdict } from './comparison'
+import { comparisonRows, cumulativeCostPln, toComparisonSeries, verdict } from './comparison'
 import type { ComparisonResponse, DayMetrics, SimulationResponse, StepResult, StrategyComparison } from './types'
 
 /** Krok 15 min o podanej wymianie z siecią (+ pobór, − oddawanie), cenie i stanie magazynu. */
@@ -39,14 +39,22 @@ const RESPONSE: ComparisonResponse = {
   comparison: COMPARISON,
 }
 
-describe('porównanie strategii', () => {
-  it('długość kroku z zapisu ISO-8601', () => {
-    expect(stepHours('PT15M')).toBe(0.25)
-    expect(stepHours('PT1H')).toBe(1)
-    expect(stepHours('PT1H30M')).toBe(1.5)
-    expect(() => stepHours('P1D')).toThrow('P1D')
-  })
+/** Ta sama różnica w zakupie, ale obie doby kończą z pustym magazynem. */
+const SAME_BATTERY: ComparisonResponse = {
+  ruleBased: day([step('2025-06-20T22:00:00Z', 20, 0.4), step('2025-06-20T22:15:00Z', 20, 0.8)],
+    { netCostPln: 6, importCostPln: 6, importKwh: 10 }),
+  priceBased: day([step('2025-06-20T22:00:00Z', 60, 0.4), step('2025-06-20T22:15:00Z', 20, 0.8)],
+    { netCostPln: 10, importCostPln: 10, importKwh: 20 }),
+  comparison: {
+    ...COMPARISON, priceFinalSocKwh: 0, finalSocDifferenceKwh: 0, ruleAdjustedCostPln: 6, priceAdjustedCostPln: 10,
+    adjustedCostDifferencePln: 4, cheaper: 'RULE_BASED',
+  },
+}
 
+/** Liczby mają twarde spacje, których w teście nie widać. */
+const plain = (text: string | null) => text?.replace(/\s/g, ' ')
+
+describe('porównanie strategii', () => {
   it('koszt narastająco: 20 kW × 0,25 h × 0,40 zł = 2 zł, potem + 4 zł', () => {
     expect(cumulativeCostPln(RESPONSE.ruleBased.result.steps)).toEqual([2, 6])
   })
@@ -64,17 +72,26 @@ describe('porównanie strategii', () => {
     expect(series.pricePlnPerKwh).toEqual([0.4, 0.8])
   })
 
-  it('tabela: różnice ze znakiem i lepsza wartość w każdym wierszu', () => {
+  it('tabela: różnice ze znakiem, jednostki przy nazwach i lepsza wartość w każdym wierszu', () => {
     const rows = Object.fromEntries(comparisonRows(RESPONSE).map(row => [row.label, row]))
-    expect(rows['Koszt dnia'].difference.replace(/ /g, ' ')).toBe('+4,00 zł')
-    expect(rows['Koszt dnia'].better).toBe('RULE_BASED')
-    expect(rows['Koszt z korektą o magazyn'].difference.replace(/ /g, ' ')).toBe('−2,00 zł')
-    expect(rows['Koszt z korektą o magazyn'].better).toBe('PRICE_BASED')
-    expect(rows['Samowystarczalność'].difference).toBe('−25,2 pp')
-    expect(rows['Samowystarczalność'].better).toBe('RULE_BASED')
+    expect(rows['Koszt dnia']).toMatchObject({ unit: 'zł', rule: '6,00', price: '10,00', difference: '+4,00' })
+    expect(rows['Samowystarczalność']).toMatchObject({ unit: '%', rule: '63,6', price: '38,4', difference: '−25,2 pp', better: 'RULE_BASED' })
     expect(rows['Szczyt importu'].better).toBe('RULE_BASED')
-    expect(rows['Eksport do sieci'].better).toBeNull()
-    expect(rows['Eksport do sieci'].difference.replace(/ /g, ' ')).toBe('±0,0 kWh')
+    expect(rows['Eksport do sieci']).toMatchObject({ difference: '0,0', better: null })
+  })
+
+  it('przy różnym stanie magazynu rozstrzyga koszt z korektą, a nie koszt dnia', () => {
+    const rows = Object.fromEntries(comparisonRows(RESPONSE).map(row => [row.label, row]))
+    expect(rows['Koszt dnia'].better).toBeNull()
+    expect(rows['Koszt z korektą o magazyn']).toMatchObject({ difference: '−2,00', better: 'PRICE_BASED' })
+    expect(rows['Magazyn na koniec doby'].difference).toBe('+10,0')
+  })
+
+  it('przy tym samym stanie magazynu nie ma wierszy z korektą', () => {
+    const rows = comparisonRows(SAME_BATTERY)
+    expect(rows.map(row => row.label)).toEqual(
+      ['Koszt dnia', 'Import z sieci', 'Eksport do sieci', 'Samowystarczalność', 'Szczyt importu'])
+    expect(rows[0].better).toBe('RULE_BASED')
   })
 
   it('brak samowystarczalności to kreska i brak oceny', () => {
@@ -85,8 +102,23 @@ describe('porównanie strategii', () => {
     expect(row.better).toBeNull()
   })
 
-  it('werdykt po korekcie o magazyn', () => {
-    expect(verdict(RESPONSE).replace(/ /g, ' ')).toBe('Po korekcie o magazyn taniej wychodzi strategia cenowa – o 2,00 zł.')
-    expect(verdict({ ...RESPONSE, comparison: { ...COMPARISON, cheaper: null } })).toContain('tyle samo')
+  it('werdykt przy różnym stanie magazynu tłumaczy korektę', () => {
+    const { cheaper, difference, reason } = verdict(RESPONSE)
+    expect(cheaper).toBe('PRICE_BASED')
+    expect(plain(difference)).toBe('2,00 zł taniej niż regułowa, po korekcie o magazyn')
+    expect(plain(reason)).toContain('zostaje 0,0 kWh (regułowa) i 10,0 kWh (cenowa)')
+    expect(plain(reason)).toContain('0,60 zł/kWh')
+  })
+
+  it('werdykt przy tym samym stanie magazynu podaje przyczynę różnicy', () => {
+    const { cheaper, difference, reason } = verdict(SAME_BATTERY)
+    expect(cheaper).toBe('RULE_BASED')
+    expect(plain(difference)).toBe('4,00 zł taniej niż cenowa')
+    expect(plain(reason)).toBe('Cenowa wychodzi drożej, bo osiedle kupuje z sieci o 10,0 kWh więcej.')
+  })
+
+  it('remis', () => {
+    expect(verdict({ ...RESPONSE, comparison: { ...COMPARISON, cheaper: null } }))
+      .toMatchObject({ cheaper: null, difference: 'obie strategie kosztują tyle samo' })
   })
 })

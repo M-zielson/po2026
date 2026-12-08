@@ -72,8 +72,9 @@ end
 
 == Odtwarzanie ==
 Operator -> Bar : ▶ (prędkość 1× / 4× / 16×)
+Bar -> App : togglePlayback() / setSpeed(speed)
 loop co 1000 / prędkość ms
-  Bar -> App : selectStep(nextStep(index))
+  App -> App : dispatch(tick)\nnextStep(index, liczba kroków)
   App -> View : index
   View -> Flows : cableFlows(network, steps[index])
   View -> Component : moment
@@ -83,9 +84,19 @@ loop co 1000 / prędkość ms
 end
 Operator -> Bar : suwak
 Bar -> App : selectStep(wybrany kwadrans)
+App -> App : pauza, anulowanie timera
+
+Operator -> App : zmiana formularza / rozpoczęcie obliczeń
+App -> App : pauza, anulowanie timera
+API --> App : nowy wynik albo błąd
+note over App
+  sukces: index = 0, pauza, zachowana prędkość
+  błąd: poprzedni wynik i index, pauza
+  spóźniony tick w pauzie pomijany
+end note
 
 Operator -> App : zmiana zakładki
-note over App : wynik, kwadrans i obiekt zostają –\npanel pokazuje tę samą chwilę
+note over App : wynik, kwadrans, obiekt, odtwarzanie i prędkość\nzostają między panelem a makietą;\nTimeBar w obu widokach korzysta ze wspólnej sesji
 Component -> Scene : dispose()
 Scene -> Energy : dispose()
 Scene -> Scene : zatrzymanie pętli,\nzwolnienie bloom, composer i renderera

@@ -8,6 +8,7 @@ import { toChartSeries } from './chartData'
 import { useComparison } from './comparisonSession'
 import { useSimulationSession } from './simulationSession'
 import { ComparisonView } from './views/ComparisonView'
+import { TimeBar } from './scene/TimeBar'
 
 // Widok osiedla (Three.js) ładowany osobno: panel otwiera się bez pobierania biblioteki 3D.
 const EstateView = lazy(() => import('./views/EstateView').then((module) => ({ default: module.EstateView })))
@@ -44,7 +45,6 @@ function SimulationViews({ estate, view }: { estate: EstateConfig; view: View })
   const series = useMemo(() => response && toChartSeries(response.result), [response])
   const step = response?.result.steps[index]
   return <>
-    {/* Na makiecie kwadrans wybiera pasek czasu pod sceną – ten sam index sesji. */}
     {view === 'panel' && response && step && series && <div className="controls">
       <label>Kwadrans symulacji · {response.result.timeline.date}{' '}
         <select value={index} onChange={event => session.selectStep(Number(event.target.value))}>
@@ -61,6 +61,10 @@ function SimulationViews({ estate, view }: { estate: EstateConfig; view: View })
           <EstateView estate={estate} selectedId={assetId} onSelect={selectAsset}
             session={session} labels={series?.labels ?? []} />
         </Suspense>}
+    {view !== 'porownanie' && response && series && <TimeBar
+      steps={response.result.steps} labels={series.labels} step={index} onStep={session.selectStep}
+      playing={session.playing} speed={session.speed} onPlay={session.togglePlayback}
+      onSpeed={session.setSpeed} loading={session.loading} />}
   </>
 }
 

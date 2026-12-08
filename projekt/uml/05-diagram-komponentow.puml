@@ -6,10 +6,11 @@ actor Operator
 
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
-        component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans i assetId)" as Session
+        component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans, zegar, pauza i prędkość; assetId)" as Session
+        component "TimeBar\n(wspólny pasek panelu i makiety)" as Playback
         component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts z pasami\nawarii i linią limitu)" as Panel
         component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu; awarie\nw kwadransach doby)" as Controls
-        component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz, TimeBar)" as Scene
+        component "EstateView\n(#/osiedle, ładowany leniwie;\nwybór, moc teraz)" as Scene
         component "ComparisonView\n(#/porownanie: tabela KPI z różnicą,\nkoszt narastająco, magazyn na tle ceny,\ndzienniki obu strategii)" as Compare
         component "network.ts + flows.ts\n(kable: magistrala i odgałęzienia;\nkierunek, moc i kolor w kroku)" as Flows
         component "EstateScene\n(renderer.ts, models.ts, layout.ts)" as Models
@@ -22,7 +23,8 @@ node "Przeglądarka" {
         Panel --> Controls : zapytanie sesji, setRequest()
         Session --> Compare : dzień, pogoda, ceny, awarie i limit\nz formularza (własny wynik – useComparison)
         Session --> Scene : wynik, kwadrans i assetId
-        Scene --> Session : selectStep() z paska czasu
+        Session --> Playback : kroki, index, playing, speed
+        Playback --> Session : selectStep(), togglePlayback(), setSpeed()
         Scene --> Flows : zasoby, StepResult
         Scene --> Controls : failedAssets(), outageStatus()
         Scene --> Models : estate, selectedId,\nsetMoment(krok, przepływy,\nskale, zepsute obiekty)

@@ -849,6 +849,13 @@ zmienia kwadrans także w panelu). Po bezpośrednim otwarciu `#/osiedle` przycis
 „Policz dobę” liczy dzień z formularza panelu. Scena jest ciemna („dyspozytornia”), żeby świecące kable
 były dobrze widoczne.
 
+Wspólny pasek czasu w panelu i pod makietą pozwala odtwarzać wynik z prędkością 1, 4 albo
+16 kroków na sekundę. Przełączenie między tymi widokami zachowuje odtwarzanie i prędkość.
+Ręczny wybór kwadransa (także w dzienniku zdarzeń), edycja formularza i rozpoczęcie obliczeń
+włączają pauzę. Nowy wynik otwiera się na pierwszym kroku z zatrzymanym zegarem.
+Po błędzie obliczeń poprzedni wynik pozostaje dostępny w pauzie. Po ostatnim kroku zegar
+wraca na początek doby, również w dniach z 92 lub 100 kwadransami.
+
 - **Kable.** Wszystkie obiekty łączy magistrala biegnąca najszerszą „ulicą” osiedla. Do każdego
   obiektu prowadzi odgałęzienie pod kątem prostym, które omija inne budynki (domy z drugiego
   rzędu idą bokiem). Trasę liczy `network.ts` z pozycji w `estate.json`, bez ręcznego rysowania.

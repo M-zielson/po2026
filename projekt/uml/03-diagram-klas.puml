@@ -218,6 +218,23 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
     class PriceBasedStrategy {
         + decide(netKw : double, state : BatteryState, c : Conditions) : Dispatch
     }
+    class ManualOverride <<Decorator>> {
+        - delegate : DispatchStrategy
+        - mode : BatteryMode
+        - zone : ZoneId
+        + decide(netKw : double, state : BatteryState, c : Conditions) : Dispatch
+    }
+    class ExportLimit <<Decorator>> {
+        - delegate : DispatchStrategy
+        - limitKw : double
+        + decide(netKw : double, state : BatteryState, c : Conditions) : Dispatch
+    }
+    class OutageSchedule {
+        - outages : List<AssetOutage>
+        - zone : ZoneId
+        ~ apply(instant : Instant)
+        ~ reset()
+    }
     class Simulation {
         - location : Location
         - settings : OperatorSettings
@@ -230,6 +247,8 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
         - generators : List<PowerSource>
         + batteryState() : BatteryState
         + reset()
+        + configureOperator(settings : OperatorSettings, zone : ZoneId)
+        + exportLimitReached() : boolean
         + step(c : Conditions, stepHours : double) : StepResult
     }
     class EnergyBalanceValidator {
@@ -237,6 +256,9 @@ package "vpp-engine (pl.agh.po.vpp.engine)" {
     }
     package "asset" {
         class Battery {
+            - assetState : AssetState
+            + assetState() : AssetState
+            + setState(state : AssetState)
             + state() : BatteryState
             + ratedPowerKw() : double
             + apply(requestedKw : double, stepHours : double) : double
@@ -309,6 +331,18 @@ WindTurbine --> WindThresholds
 AbstractGenerator --> AssetState
 DispatchStrategy <|.. RuleBasedStrategy
 DispatchStrategy <|.. PriceBasedStrategy
+DispatchStrategy <|.. ManualOverride
+DispatchStrategy <|.. ExportLimit
+ManualOverride o-- DispatchStrategy : delegate
+ManualOverride --> BatteryMode
+ExportLimit o-- DispatchStrategy : delegate
+VirtualPowerPlant *-- OutageSchedule
+VirtualPowerPlant ..> ManualOverride : <<create>>
+VirtualPowerPlant ..> ExportLimit : <<create>>
+OutageSchedule --> AssetOutage
+OutageSchedule --> AbstractGenerator : stan PV / wiatraka
+OutageSchedule --> Battery : stan magazynu
+Battery --> AssetState
 PriceBasedStrategy --> RuleBasedStrategy : ceny umiarkowane
 PriceBasedStrategy --> PriceThresholds
 EstateBuilder ..> PriceBasedStrategy : <<create>>

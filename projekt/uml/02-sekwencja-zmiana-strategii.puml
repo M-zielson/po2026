@@ -1,11 +1,14 @@
 @startuml
-title Wybór strategii i decyzja magazynu (M3.1)
+title Wybór strategii, tryb baterii i limit eksportu (M3)
 actor Operator
 participant Panel
 participant SimulationService as Service
 participant EngineDaySimulator as Adapter
 participant EstateBuilder as Builder
+participant Simulation as Sim
 participant VirtualPowerPlant as VPP
+participant ExportLimit as Limit
+participant ManualOverride as Manual
 participant PriceBasedStrategy as Price
 participant RuleBasedStrategy as Rule
 participant Battery
@@ -14,21 +17,38 @@ Panel -> Service : POST /api/simulate przez WebServer
 Service -> Adapter : simulate(..., settings, weather, prices, ...)
 Adapter -> Builder : build(estate, settings.strategy())
 Builder --> Adapter : nowa elektrownia z wybraną strategią
+Adapter -> Sim : new Simulation(..., settings, ...)
+Sim -> VPP : configureOperator(settings, estate.location.zone)
 group krok symulacji
+  VPP -> Limit : decide(netKw, state, conditions), jeśli limit ustawiony
+  Limit -> Manual : decide(netKw, state, conditions)
   alt PRICE_BASED
-    VPP -> Price : decide(netKw, state, conditions)
+    Manual -> Price : decide(netKw, state, conditions)
     opt cena w domkniętym przedziale progów lub brak magazynu
       Price -> Rule : decide(netKw, state, conditions)
     end
-    Price --> VPP : żądanie mocy
+    Price --> Manual : żądanie mocy
   else RULE_BASED
-    VPP -> Rule : decide(netKw, state, conditions)
-    Rule --> VPP : żądanie mocy
+    Manual -> Rule : decide(netKw, state, conditions)
+    Rule --> Manual : żądanie mocy
   end
+  Manual -> Manual : AUTO: bez zmian\nHOLD: przed lokalną 17:00 max(0, moc)\nCHARGE_NOW: +Pmax także z sieci
+  Manual --> Limit : polecenie po ręcznym sterowaniu
+  Limit -> Limit : zwiększ moc baterii do netKw - limit, maksymalnie Pmax
+  Limit --> VPP : żądanie zgodne z limitem, jeśli wykonalne
   opt osiedle z baterią
     VPP -> Battery : apply(requestedKw, stepHours)
     Battery --> VPP : rzeczywista moc magazynu
   end
   VPP -> VPP : gridKw = batteryKw - netKw
+  opt eksport nadal przekracza limit
+    VPP -> VPP : proporcjonalna redukcja PV i wiatraka\naktualizacja productionKw i AssetFlow
+    VPP -> VPP : ponowne obliczenie gridKw i walidacja bilansu
+  end
 end
+note over Limit, Manual
+Bez limitu VPP wywołuje bezpośrednio ManualOverride.
+Awaria magazynu blokuje moc także w CHARGE_NOW.
+Zdarzenie limitu po onStep, tylko przy rzeczywistej ingerencji.
+end note
 @enduml

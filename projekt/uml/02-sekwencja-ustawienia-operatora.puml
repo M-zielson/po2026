@@ -41,11 +41,7 @@ alt błędne ustawienia (np. nachodzące awarie jednego elementu)
 else ustawienia poprawne
     Validator --> Server : ok
     Server -> Engine : run(timeline) z OperatorSettings
-    alt silnik nie obsługuje jeszcze tych ustawień
-        Engine --> Server : IllegalArgumentException
-        Server --> Session : 400 „Silnik nie obsługuje jeszcze ...”
-        Session --> Panel : błąd; poprzedni wynik zostaje
-    else
+    group ustawienia wykonane przez silnik
         Engine --> Server : SimulationResult (z settings)
         Server --> Session : 200 SimulationResponse
         Session --> Panel : nowy wynik
@@ -64,3 +60,4 @@ note right of Logic
 end note
 Logic --> Compare : dzień, pogoda, ceny, awarie, limit
 @enduml
+

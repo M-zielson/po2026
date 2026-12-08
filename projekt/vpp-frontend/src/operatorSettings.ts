@@ -1,5 +1,5 @@
 import { formatKw } from './format'
-import type { AssetConfig, AssetOutage, BatteryMode, SimulationRequest } from './types'
+import type { AssetConfig, AssetOutage, AssetType, BatteryMode, SimulationRequest } from './types'
 
 /**
  * Ustawienia operatora w formularzu panelu: tryb magazynu, awarie i limit eksportu.
@@ -12,7 +12,7 @@ type Settings = Pick<SimulationRequest, 'batteryMode' | 'outages' | 'exportLimit
 export const BATTERY_MODE_LABEL: Record<BatteryMode, string> = {
   AUTO: 'automat (decyduje strategia)',
   CHARGE_NOW: 'ładuj teraz',
-  HOLD_FOR_EVENING: 'trzymaj na wieczór',
+  HOLD_FOR_EVENING: 'trzymaj na wieczór (do 17:00)',
 }
 
 const STEP_MINUTES = 15
@@ -44,9 +44,19 @@ export function outageEnds(from: string): string[] {
   return ends
 }
 
-/** Elementy, które mogą ulec awarii – bez przyłącza: bez sieci osiedle nie zbilansuje doby. */
+const BUILDINGS: AssetType[] = ['APARTMENT_BLOCK', 'HOUSE', 'SCHOOL']
+
+/**
+ * Elementy, które mogą ulec awarii: wiatrak, magazyn i budynki z panelami. Bez przyłącza (bez sieci osiedle
+ * nie zbilansuje doby) i bez budynków bez paneli – awaria budynku wyłącza tylko panele, nie zużycie.
+ */
 export function outageAssets(assets: AssetConfig[]): AssetConfig[] {
-  return assets.filter(asset => asset.type !== 'GRID')
+  return assets.filter(asset => asset.type !== 'GRID' && (!BUILDINGS.includes(asset.type) || asset.pvPeakKw > 0))
+}
+
+/** Co się psuje: „Wiatrak”, a w budynku same panele – „Blok 1 (panele)”. */
+export function outageTarget(asset: AssetConfig): string {
+  return BUILDINGS.includes(asset.type) ? `${asset.name} (panele)` : asset.name
 }
 
 /**
@@ -94,7 +104,8 @@ export function comparisonRequest({ date, weather, prices, outages, exportLimitK
 
 /** Np. „Wiatrak 14:00–18:00”; serwer odsyła godziny z sekundami (14:00:00), a koniec doby to 24:00. */
 function outageLabel({ assetId, from, to }: AssetOutage, assets: AssetConfig[]): string {
-  const name = assets.find(asset => asset.id === assetId)?.name ?? assetId
+  const asset = assets.find(a => a.id === assetId)
+  const name = asset ? outageTarget(asset) : assetId
   const end = to.slice(0, 5)
   return `${name} ${from.slice(0, 5)}–${end === END_OF_DAY ? '24:00' : end}`
 }

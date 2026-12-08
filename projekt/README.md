@@ -815,9 +815,10 @@ bez serwera i przeglądarki. Pakiety npm nie uruchamiają skryptów instalacyjny
   w repo, więc działa bez internetu). Gdy cen RCE dla wybranego dnia nie ma, nad wynikami pojawia się komunikat,
   że doba jest policzona na cenach syntetycznych, z powodem.
 - **Sterowanie i zdarzenia** – rozwijana sekcja formularza (`OperatorControls`); zmiany działają po kliknięciu **Symuluj**:
-  - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj na wieczór,
+  - *magazyn*: automat (decyduje strategia), ładuj teraz, trzymaj na wieczór (bez rozładowania do 17:00),
   - *limit eksportu* w kW: puste pole = bez limitu, `0` = zakaz eksportu,
-  - *awarie*: element (bez przyłącza sieci) i pełne kwadranse od–do albo do końca doby; może być ich kilka.
+  - *awarie*: wiatrak, magazyn albo panele budynku (zużycie budynku zostaje bez zmian), w pełnych
+    kwadransach od–do albo do końca doby; może być ich kilka.
 
   Nad wynikami widać, z jakimi ustawieniami policzono dobę. Opis pochodzi z odpowiedzi serwera, więc jest
   prawdziwy także po zmianie formularza. Nachodzące na siebie awarie jednego elementu odrzuca serwer

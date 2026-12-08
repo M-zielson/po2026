@@ -22,8 +22,8 @@ Controls -> Session : setRequest({exportLimitKw})
 Operator -> Controls : Dodaj awarię / zmiana elementu i godzin / Usuń
 Controls -> Logic : addOutage / changeOutage / removeOutage
 note right of Logic
-  Do wyboru elementy bez przyłącza GRID
-  i pełne kwadranse; koniec zawsze po początku,
+  Do wyboru wiatrak, magazyn i panele budynków
+  (zużycie budynku zostaje), pełne kwadranse; koniec zawsze po początku,
   „do końca doby” = 00:00 (jak w AssetOutage).
 end note
 Logic --> Controls : nowa lista awarii

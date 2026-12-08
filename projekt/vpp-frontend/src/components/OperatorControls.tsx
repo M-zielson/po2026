@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   addOutage, BATTERY_MODE_LABEL, changeOutage, clearSettings, END_OF_DAY, OUTAGE_STARTS, outageAssets, outageEnds,
-  parseExportLimit, removeOutage, settingsCaption,
+  outageTarget, parseExportLimit, removeOutage, settingsCaption,
 } from '../operatorSettings'
 import type { AssetConfig, BatteryMode, SimulationRequest } from '../types'
 
@@ -60,7 +60,7 @@ export function OperatorControls({ assets, request, onChange }: {
                 <label>
                   Awaria{' '}
                   <select value={outage.assetId} onChange={e => change({ assetId: e.target.value })}>
-                    {available.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
+                    {available.map(asset => <option key={asset.id} value={asset.id}>{outageTarget(asset)}</option>)}
                   </select>
                 </label>
                 <label>

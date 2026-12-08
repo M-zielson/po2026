@@ -31,6 +31,12 @@ describe('lista awarii', () => {
     expect(outageAssets(assets)).toHaveLength(assets.length - 1)
   })
 
+  it('budynku bez paneli nie ma do wyboru, bo awaria budynku wyłącza same panele', () => {
+    const noPv = assets.map(a => (a.id === 'block-1' ? { ...a, pvPeakKw: 0 } : a))
+    expect(outageAssets(noPv).map(a => a.id)).not.toContain('block-1')
+    expect(outageAssets(noPv).map(a => a.id)).toEqual(expect.arrayContaining(['block-2', 'wind-1', 'battery']))
+  })
+
   it('pierwsza dodana awaria to wiatrak, następna to inny element', () => {
     const one = addOutage([], assets)
     expect(one).toEqual([wind])
@@ -102,6 +108,11 @@ describe('opis ustawień', () => {
   it('kilka awarii, koniec doby jako 24:00, nieznany element pod swoim id', () => {
     expect(settingsCaption({ outages: [{ ...wind, to: '00:00' }, { assetId: 'x-1', from: '08:00', to: '09:00' }] }, assets))
       .toBe('awarie: Wiatrak 14:00–24:00, x-1 08:00–09:00')
+  })
+
+  it('awaria budynku to awaria paneli, a trzymanie ładunku ma godzinę końca', () => {
+    expect(settingsCaption({ batteryMode: 'HOLD_FOR_EVENING', outages: [{ ...wind, assetId: 'block-1' }] }, assets))
+      .toBe('magazyn: trzymaj na wieczór (do 17:00) · awaria: Blok 1 (panele) 14:00–18:00')
   })
 
   it('limit 0 to zakaz eksportu, a nie brak limitu', () => {

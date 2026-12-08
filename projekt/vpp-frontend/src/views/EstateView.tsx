@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { AssetReading } from '../components/AssetReading'
+import { CalculationError } from '../components/CalculationError'
 import { formatKw, formatKwh } from '../format'
 import { failedAssets, outageAssets, outageStatus } from '../operatorSettings'
 import { consumptionPeaks } from '../scene/assetLook'
@@ -47,7 +48,7 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
   /** Etykiety kwadransów z wykresów panelu (czas lokalny, także dni zmiany czasu). */
   labels: string[]
 }) {
-  const { response, index, loading, error } = session
+  const { response, index, loading } = session
   const selected = estate.assets.find(asset => asset.id === selectedId)
 
   const network = useMemo(() => buildNetwork(estate.assets), [estate])
@@ -72,16 +73,12 @@ export function EstateView({ estate, selectedId, onSelect, session, labels }: {
           <p className="muted">
             {response
               ? `Doba ${response.result.timeline.date} – odtwórz ją paskiem czasu. Obróć makietę przeciągnięciem, kółkiem przybliżysz.`
-              : 'Policz dobę, a na kablach popłynie prąd. Obróć makietę przeciągnięciem, kółkiem przybliżysz.'}
+              : loading ? 'Liczę dobę, za chwilę na kablach popłynie prąd.' : 'Na kablach nie ma prądu, bo doba nie została policzona.'}
           </p>
-          {error && <p className="error">Nie udało się policzyć doby: {error}</p>}
         </div>
-        {response ? <span className="estate-count">{estate.assets.length} obiektów</span> : (
-          <button className="primary" disabled={loading} onClick={() => void session.run(session.request)}>
-            {loading ? 'Liczę dobę…' : `Policz dobę ${session.request.date}`}
-          </button>
-        )}
+        <span className="estate-count">{estate.assets.length} obiektów</span>
       </div>
+      <CalculationError session={session} assets={estate.assets} />
       <div className="estate-workspace">
         <EstateScene estate={estate} selectedId={selectedId} onSelect={onSelect} moment={moment} />
         <aside className="estate-inspector" aria-label="Informacje o obiekcie">

@@ -37,19 +37,33 @@ export function localTimeLabel(isoUtc: string, zone: string): string {
   return formatter.format(new Date(isoUtc))
 }
 
-export function toChartSeries(result: SimulationResult): ChartSeries {
-  const zone = result.timeline.zone
+/** Etykiety kolejnych kwadransów doby w czasie lokalnym osiedla. */
+export function stepLabels({ timeline, steps }: SimulationResult): string[] {
   const seen = new Map<string, number>()
-  const labels = result.steps.map((step) => {
-    const label = localTimeLabel(step.time, zone)
+  return steps.map((step) => {
+    const label = localTimeLabel(step.time, timeline.zone)
     const count = (seen.get(label) ?? 0) + 1
     seen.set(label, count)
     // 25 października godzina 02:00–03:00 występuje dwa razy – etykiety muszą być rozróżnialne
     return count === 1 ? label : `${label} (${count})`
   })
+}
 
+/**
+ * Numer kwadransa o tej samej godzinie w innej dobie. Powtórzona godzina („02:15 (2)”) przechodzi w zwykłą,
+ * a gdy godziny nie ma (zmiana czasu na letni), bierzemy najbliższą następną.
+ */
+export function sameLocalTime(labels: string[], label: string): number {
+  const exact = labels.indexOf(label)
+  if (exact >= 0) return exact
+  const time = label.slice(0, 5)
+  const next = labels.findIndex(other => other.slice(0, 5) >= time)
+  return next >= 0 ? next : Math.max(labels.length - 1, 0)
+}
+
+export function toChartSeries(result: SimulationResult): ChartSeries {
   return {
-    labels,
+    labels: stepLabels(result),
     productionKw: result.steps.map((s) => s.productionKw),
     consumptionKw: result.steps.map((s) => s.consumptionKw),
     importKw: result.steps.map((s) => Math.max(s.gridKw, 0)),

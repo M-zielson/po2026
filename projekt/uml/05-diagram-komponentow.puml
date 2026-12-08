@@ -6,10 +6,11 @@ actor Operator
 
 node "Przeglądarka" {
     component "vpp-frontend\n(React + TypeScript, Vite)" as Front {
-        component "SimulationViews\n(useSimulationSession: wspólny wynik,\nkwadrans, zegar, pauza i prędkość; assetId)" as Session
+        component "SimulationViews\n(useSimulationSession: liczenie doby po każdej\nzmianie, wspólny wynik, kwadrans, zegar,\npauza i prędkość; assetId)" as Session
         component "TimeBar\n(wspólny pasek panelu i makiety,\nprzyklejony do dołu okna)" as Playback
         component "Panel operatora\n(#/panel: karty KPI, dziennik doby,\nwykresy Apache ECharts z pasami\nawarii, linią limitu i linią\nwybranego kwadransa)" as Panel
         component "OperatorControls +\noperatorSettings.ts\n(tryb magazynu, awarie,\nlimit eksportu; awarie\nw kwadransach doby)" as Controls
+        component "dayChange.ts\n(różnica do doby z ustawieniami\ndomyślnymi i jej przyczyna)" as Change
         component "DayPicker + days.ts\n(strzałki, ciekawe dni, kalendarz\ntylko z dniami z /api/days)" as Days
         component "Switch + DataSources\n(przełączniki: strategia, magazyn,\npogoda, ceny)" as Switches
         component "palette.ts\n(wspólne kolory: motyw jasny\ni ciemny, makieta)" as Palette
@@ -24,6 +25,8 @@ node "Przeglądarka" {
         Session --> Panel : formularz, wynik, serie i kwadrans
         Panel --> Session : selectStep() z dziennika doby
         Panel --> Controls : zapytanie sesji, setRequest()
+        Session --> Change : defaultDay(), sameConditions()
+        Panel --> Change : dayChange()
         Panel --> Days : dzień, zakres dni
         Compare --> Days : dzień, zakres dni
         Panel --> Switches

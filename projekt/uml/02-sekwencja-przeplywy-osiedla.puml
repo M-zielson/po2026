@@ -16,7 +16,7 @@ participant "sky.ts" as Sky
 participant "assetLook.ts /\nassetLayer.ts" as Assets
 
 == Wspólny wynik doby (panel i makieta) ==
-App -> API : POST /api/simulate\n(dzień domyślny po otwarciu panelu\nalbo przycisk „Policz dobę” na makiecie)
+App -> API : POST /api/simulate\n(sama: po otwarciu strony w dowolnym widoku\ni po każdej zmianie formularza)
 API --> App : SimulationResponse (kroki, AssetFlow)
 App -> View : estate, wynik, kwadrans (index), assetId,\netykiety kwadransów z wykresów
 View -> Flows : buildNetwork(assets)
@@ -96,11 +96,12 @@ Operator -> Bar : suwak
 Bar -> App : selectStep(wybrany kwadrans)
 App -> App : pauza, anulowanie timera
 
-Operator -> App : zmiana formularza / rozpoczęcie obliczeń
-App -> App : pauza, anulowanie timera
+Operator -> App : zmiana formularza
+App -> App : pauza, anulowanie timera,\nprzerwanie poprzedniego obliczenia
+App -> API : POST /api/simulate (po 200 ms bez zmian)
 API --> App : nowy wynik albo błąd
 note over App
-  sukces: index = 0, pauza, zachowana prędkość
+  sukces: ta sama godzina lokalna (sameLocalTime), pauza, zachowana prędkość
   błąd: poprzedni wynik i index, pauza
   spóźniony tick w pauzie pomijany
 end note

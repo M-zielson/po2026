@@ -26,6 +26,7 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 | Pasek czasu zawsze na ekranie, linia kwadransa na wykresach, stała wysokość makiety | B | [43](https://github.com/M-zielson/po2026/pull/43) |
 | Przebudowa panelu: kalendarz z dostępnymi dniami i ciekawymi dobami | B | [44](https://github.com/M-zielson/po2026/pull/44) |
 | Przebudowa panelu: przełączniki, czcionka, wspólne kolory panelu i makiety | B | [45](https://github.com/M-zielson/po2026/pull/45) |
+| Przebudowa panelu: wynik na żywo bez „Symuluj”, różnica do ustawień domyślnych z przyczyną | B | [46](https://github.com/M-zielson/po2026/pull/46) |
 
 ## Decyzje
 
@@ -41,7 +42,14 @@ A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
 - **Porównanie strategii przejmuje z panelu awarie i limit, ale nie tryb magazynu**, bo zastąpiłby on decyzje obu strategii.
 - **Kolor znaczy wszędzie to samo.** Panel, dziennik i makieta biorą kolory z jednego pliku (`palette.ts`),
   a czerwony jest tylko dla awarii i błędów. Wcześniej czerwony był też pobór z sieci.
-- **Panel i makieta pokazują ustawienia z wyniku**, a nie z formularza, który mógł się zmienić po ostatnim „Symuluj”.
+- **Panel i makieta pokazują ustawienia z wyniku**, a nie z formularza. Po błędzie obliczeń na ekranie zostaje
+  poprzedni wynik, a formularz ma już nowe ustawienia.
+- **Doba liczy się sama po każdej zmianie.** Serwer liczy ją w kilkanaście milisekund, więc przycisk „Symuluj” tylko
+  pozwalał oglądać wynik niezgodny z formularzem.
+- **Po przeliczeniu zostaje wybrana godzina** (wcześniej wynik wracał do 00:00). Przy liczeniu na żywo powrót
+  do północy po każdej zmianie nie pozwalałby zobaczyć jej skutku.
+- **Przyczynę różnicy w koszcie panel podaje tylko wtedy, gdy wynika z liczb.** Gdy import i eksport zmieniły koszt
+  podobnie, zdania nie ma i wystarczają różnice na kartach.
 
 Dokładne zasady są w README: [Sterowanie silnikiem M3](README.md#sterowanie-silnikiem-m3),
 [Walidacja zapytania](README.md#walidacja-zapytania) i [Panel operatora](README.md#panel-operatora).
@@ -58,7 +66,7 @@ java -jar vpp-app/target/vpp-app.jar --serve
 ```
 
 Panel: <http://localhost:7070/#/panel>. Pogoda prawdziwa, ceny RCE i strategia regułowa są ustawione domyślnie.
-Przed każdym punktem kliknij **Wyczyść** w sekcji „Sterowanie i zdarzenia”, a po zmianie ustawień **Symuluj**.
+Przed każdym punktem kliknij **Wyczyść** w sekcji „Sterowanie i zdarzenia”. Doba przelicza się sama po każdej zmianie.
 **Wyczyść** nie zmienia strategii, więc po wierszu ze strategią cenową wróć do regułowej.
 
 ### Doba 21.06.2025
@@ -120,6 +128,10 @@ Po poprawkach odtwarzania (PR 43) `mvn -B clean verify` z JaCoCo też przechodzi
 
 - [ ] `mvn -B clean verify` i CI na `main` są zielone.
 - [ ] Wyniki w panelu zgadzają się z obiema tabelami.
+- [ ] Awaria Bloku 1 10:00–14:00 dnia 21.06.2025: pod kosztem jest „5,40 zł taniej niż przy ustawieniach domyślnych”,
+      a pod kartami przyczyna z ujemną ceną i 113,0 kWh mniejszym eksportem.
+- [ ] Wybrana godzina 12:00 zostaje po zmianie strategii, limitu i dnia (także 30.03 i 26.10.2025).
+- [ ] Po zatrzymaniu serwera zmiana strategii pokazuje błąd i poprzedni wynik, a po jego uruchomieniu działa **Spróbuj ponownie**.
 - [ ] Przy awarii Bloku 1 na wykresie mocy jest czerwony pas 10:00–14:00, a przy limicie 50 kW przerywana linia.
 - [ ] Przy limicie 50 kW dziennik doby ma wpis „Eksport obcięty do limitu” o 11:15.
 - [ ] Na makiecie o 12:00 panele zepsutego Bloku 1 świecą na czerwono, a inspektor pokazuje „awaria paneli 10:00–14:00”.

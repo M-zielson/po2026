@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
-  addOutage, BATTERY_MODE_LABEL, changeOutage, clearSettings, END_OF_DAY, OUTAGE_STARTS, outageAssets, outageEnds,
-  outageTarget, parseExportLimit, removeOutage, settingsCaption,
+  addOutage, BATTERY_MODE_LABEL, changeOutage, clearSettings, END_OF_DAY, exportLimitLabel, LIMIT_STEP_KW,
+  limitFromSlider, OUTAGE_STARTS, outageAssets, outageEnds, outageTarget, removeOutage, settingsCaption, unlimitedExportKw,
 } from '../operatorSettings'
 import type { AssetConfig, SimulationRequest } from '../types'
 import { Switch } from './Switch'
@@ -21,22 +21,22 @@ export function OperatorControls({ assets, request, onChange }: {
   const [openAtStart] = useState(caption !== null)
   const hasBattery = assets.some(asset => asset.type === 'BATTERY')
   const available = outageAssets(assets)
+  const unlimited = unlimitedExportKw(assets)
 
   return (
-    <details className="operator-controls" open={openAtStart}
-      // Błąd pola w zwiniętej sekcji: otwórz ją, inaczej przeglądarka nie pokaże komunikatu.
-      onInvalidCapture={e => { e.currentTarget.open = true }}>
+    <details className="operator-controls" open={openAtStart}>
       <summary>
-        Sterowanie i zdarzenia <span className="muted">{caption ?? 'ustawienia domyślne'}</span>
+        Sterowanie i zdarzenia <span className="muted">{caption ?? 'automat, bez awarii i limitu eksportu'}</span>
       </summary>
 
       <div className="controls">
         <Switch label="Sterowanie magazynem" value={request.batteryMode ?? 'AUTO'} options={BATTERY_MODE_LABEL}
           disabled={!hasBattery} onChange={batteryMode => onChange({ ...request, batteryMode })} />
-        <label className="field">
-          Limit eksportu [kW]
-          <input type="number" min={0} step="any" placeholder="bez limitu" value={request.exportLimitKw ?? ''}
-            onChange={e => onChange({ ...request, exportLimitKw: parseExportLimit(e.target.value) })} />
+        <label className="field export-limit">
+          <span>Limit eksportu: <b>{exportLimitLabel(request.exportLimitKw)}</b></span>
+          <input type="range" min={0} max={unlimited} step={LIMIT_STEP_KW} disabled={unlimited === 0}
+            value={request.exportLimitKw ?? unlimited} aria-valuetext={exportLimitLabel(request.exportLimitKw)}
+            onChange={e => onChange({ ...request, exportLimitKw: limitFromSlider(Number(e.target.value), unlimited) })} />
         </label>
         <button type="button" disabled={available.length === 0}
           onClick={() => onChange({ ...request, outages: addOutage(outages, assets) })}>

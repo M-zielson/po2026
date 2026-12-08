@@ -199,8 +199,17 @@ b {
   margin: 12px 0 4px;
 }
 
-.operator-controls input[type='number'] {
-  width: 9em;
+.export-limit input {
+  width: 220px;
+  max-width: 100%;
+  /* wysokość pola, żeby suwak stał w linii z przyciskami */
+  height: 40px;
+  margin: 0;
+  accent-color: var(--text);
+}
+
+.export-limit b {
+  color: var(--text);
 }
 
 .outage-list {
@@ -230,9 +239,16 @@ td {
 
 .kpi-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* koszt jest szerszy: mieści w jednym wierszu różnicę do ustawień domyślnych */
+  grid-template-columns: 1fr 1fr 1fr 1.7fr;
   gap: 12px;
   margin: 12px 0 4px;
+}
+
+@media (max-width: 800px) {
+  .kpi-cards {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .kpi-card {
@@ -259,8 +275,21 @@ td {
   font-size: 0.8rem;
 }
 
+/* Miejsce na różnicę i jej przyczynę jest zawsze, więc wykresy nie skaczą po zmianie ustawień. */
+.kpi-change {
+  min-height: 1.35em;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.kpi-reason {
+  min-height: 1.35em;
+  margin: 0;
+}
+
 .kpi-more {
-  margin: 8px 0 16px;
+  margin: 8px 0;
   font-size: 0.9rem;
 }
 
@@ -283,9 +312,25 @@ td {
   font-size: 0.85rem;
 }
 
+/* Zwykłe przeliczenie trwa ułamek sekundy: wynik przygasa dopiero, gdy trzeba czekać dłużej (pobieranie pogody). */
 .results.loading {
   opacity: 0.6;
-  transition: opacity 0.2s;
+  transition: opacity 0.2s 0.5s;
+}
+
+.calculation-error {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--error);
+  background: var(--surface);
+}
+
+.calculation-error p {
+  margin: 0 0 8px;
+}
+
+.calculation-error > :last-child {
+  margin-bottom: 0;
 }
 
 /* ---------- dziennik doby ---------- */
@@ -295,7 +340,7 @@ td {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 12px;
 }
 
 .event-log-heading h3 {

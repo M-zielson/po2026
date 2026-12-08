@@ -5,6 +5,7 @@ import { comparisonRows, STRATEGY_LABEL, toComparisonSeries, verdict } from '../
 import type { ComparisonSession } from '../comparisonSession'
 import { EVENT_KIND, eventRows } from '../eventLog'
 import { formatKwh, formatPln } from '../format'
+import { comparisonRequest, settingsCaption } from '../operatorSettings'
 import { priceCaption, priceFallbackNotice } from '../prices'
 import type { EstateConfig, PriceSource, SimulationRequest, SimulationResponse, StrategyType, WeatherSource } from '../types'
 import { usePrefersDark } from '../usePrefersDark'
@@ -37,12 +38,12 @@ function CompactEventLog({ title, response, labels }: { title: string; response:
 export function ComparisonView({ estate, comparison, initial }: {
   estate: EstateConfig
   comparison: ComparisonSession
-  /** Dzień, pogoda i ceny z formularza panelu – punkt wyjścia porównania. */
+  /** Formularz panelu – punkt wyjścia porównania: dzień, pogoda, ceny, awarie i limit eksportu. */
   initial: SimulationRequest
 }) {
-  const [request, setRequest] = useState<SimulationRequest>({
-    date: initial.date, weather: initial.weather, prices: initial.prices,
-  })
+  const [request, setRequest] = useState<SimulationRequest>(() => comparisonRequest(initial))
+  const fromPanel = settingsCaption(request, estate.assets)
+  const manualBattery = initial.batteryMode !== undefined && initial.batteryMode !== 'AUTO'
   const { response, loading, error, run } = comparison
   const colors = usePrefersDark() ? DARK : LIGHT
   const series = useMemo(() => response && toComparisonSeries(response), [response])
@@ -53,6 +54,7 @@ export function ComparisonView({ estate, comparison, initial }: {
   const rows = useMemo(() => response && comparisonRows(response), [response])
   const c = response?.comparison
   const fallback = response && priceFallbackNotice(response.ruleBased.priceSource)
+  const applied = response && settingsCaption(response.ruleBased.result.settings, estate.assets)
   const strategies: StrategyType[] = ['RULE_BASED', 'PRICE_BASED']
 
   return (
@@ -81,6 +83,10 @@ export function ComparisonView({ estate, comparison, initial }: {
         </label>
         <button type="submit" disabled={loading || !request.date}>{loading ? 'Liczę obie strategie…' : 'Porównaj strategie'}</button>
       </form>
+      {fromPanel && <p className="muted note">Ustawienia z panelu: {fromPanel}</p>}
+      {manualBattery && (
+        <p className="muted note">Ręczny tryb magazynu z panelu jest tu pomijany – zastąpiłby decyzje obu strategii.</p>
+      )}
 
       {error && <p className="error">{error}</p>}
       {!response && !loading && !error && (
@@ -95,6 +101,7 @@ export function ComparisonView({ estate, comparison, initial }: {
             {estate.name}, doba {response.ruleBased.result.timeline.date} – ta sama pogoda i ceny dla obu strategii.{' '}
             {priceCaption(response.ruleBased.priceSource)}
           </p>
+          {applied && <p className="notice">Obie doby policzone z ustawieniami: {applied}</p>}
           {fallback && <p className="notice" role="status">{fallback}</p>}
           <table className="comparison-table">
             <thead>

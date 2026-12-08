@@ -1,40 +1,56 @@
 @startuml
-title Krok bilansu M2 ze sterowaniem regułowym
-participant Klient
+title Krok bilansu M3: awarie, strategia, magazyn i limit eksportu
+participant Simulation as Sim
 participant VirtualPowerPlant as VPP
+participant OutageSchedule as Outages
 participant AbstractLoad as Load
 participant SolarPanel as PV
 participant WindTurbine as Wind
-participant DispatchStrategy as Strategy
+participant "DispatchStrategy:\nExportLimit → ManualOverride\n→ strategia" as Strategy
 participant Battery
 participant EnergyBalanceValidator as Validator
-Klient -> VPP : step(conditions, stepHours)
+Sim -> VPP : step(conditions, stepHours)
+VPP -> Outages : apply(conditions.time)
+Outages -> PV : setState(FAILED albo stan sprzed awarii)
+Outages -> Wind : setState(...)
+Outages -> Battery : setState(...)
+note right of Outages
+  Awaria budynku wyłącza same panele,
+  pobór budynku zostaje.
+end note
 loop każdy budynek
-    VPP -> Load : demandKw(conditions)
-    Load --> VPP : pobór
     VPP -> Load : roofProductionKw(conditions)
-    opt PV obecne i budynek pracuje
+    opt PV obecne
         Load -> PV : powerKw(conditions)
-        PV --> Load : produkcja
+        PV --> Load : produkcja (0 przy awarii)
     end
     Load --> VPP : produkcja
+    VPP -> Load : demandKw(conditions)
+    Load --> VPP : pobór
     VPP -> VPP : jeden AssetFlow pod id budynku
 end
 loop każda turbina
     VPP -> Wind : powerKw(conditions)
-    Wind --> VPP : produkcja
+    Wind --> VPP : produkcja (0 przy awarii)
 end
 VPP -> VPP : netKw = productionKw - consumptionKw
 opt obecna bateria
     VPP -> Strategy : decide(netKw, battery.state(), conditions)
+    note right of Strategy
+      Szczegóły: 02-sekwencja-zmiana-strategii.
+      Bez limitu VPP pyta od razu ManualOverride.
+    end note
     Strategy --> VPP : Dispatch (żądana moc)
     VPP -> Battery : apply(requestedKw, stepHours)
-    Battery --> VPP : rzeczywista moc i nowy SoC
+    Battery --> VPP : rzeczywista moc (0 przy awarii)
     VPP -> VPP : AssetFlow baterii
 end
 VPP -> VPP : gridKw = actualBatteryKw - netKw
+opt eksport nadal większy niż limit
+    VPP -> VPP : proporcjonalna redukcja PV i wiatraka,\nponowne obliczenie gridKw
+end
 VPP -> VPP : GRID: production = import, consumption = eksport
 VPP -> Validator : validate(stepResult)
 Validator --> VPP : zgodne agregaty i błąd energii < 1e-6 kWh
-VPP --> Klient : StepResult
+VPP --> Sim : StepResult
 @enduml

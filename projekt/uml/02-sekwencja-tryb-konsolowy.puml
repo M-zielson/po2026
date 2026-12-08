@@ -1,22 +1,21 @@
 @startuml
-title Sekwencja - tryb konsolowy: jedna doba (pogoda z Open-Meteo albo syntetyczna)
+title Sekwencja - tryb konsolowy: jedna doba albo porównanie strategii
 autonumber
 
 actor Użytkownik
 participant "Main\n(vpp-app)" as Main
 participant "CliOptions\n(vpp-app)" as Cli
 participant "EstateLoader\n(vpp-data)" as Loader
+participant "SimulationService\n(vpp-app)" as Service
+participant "Pogoda i ceny\n(vpp-data: cache, Open-Meteo,\nPSE, CSV, dane syntetyczne)" as Data
 participant "DaySimulator:\nEngineDaySimulator\n(vpp-app)" as Adapter
-participant EstateBuilder as Builder
-participant Simulation as Sim
-participant VirtualPowerPlant as VPP
-participant "WeatherProvider:\nCaching(OpenMeteo) albo Synthetic\n(vpp-data)" as Weather
-participant "Ceny doby:\nRCE z PSE (cache) albo syntetyczne\n(02-sekwencja-ceny-pse)" as Prices
+participant "Simulation\n(vpp-engine)" as Sim
 participant "ConsoleProgressListener\n(vpp-app)" as Progress
-participant "CsvExporter\n(vpp-data)" as Csv
+participant "EventLogListener\n(vpp-data)" as Events
 participant "MetricsCalculator\n(vpp-data)" as Metrics
+participant "CsvExporter\n(vpp-data)" as Csv
 
-Użytkownik -> Main : java -jar vpp-app.jar ~--date RRRR-MM-DD ~--weather openmeteo|synthetic ~--prices pse|synthetic
+Użytkownik -> Main : java -jar vpp-app.jar ~--date RRRR-MM-DD\n~--weather ... ~--prices ... ~--strategy ... [~--compare]
 Main -> Cli : parse(args, dzisiaj)
 alt błędne argumenty
     Cli --> Main : IllegalArgumentException
@@ -30,45 +29,52 @@ alt brak pliku / błędny plik osiedla
     Main --> Użytkownik : komunikat błędu, kod wyjścia 1
 end
 Loader --> Main : EstateConfig
+Main -> Service : withRealData(estate, simulator,\nkatalogi cache, plik cen, klient PSE)
+Service --> Main : serwis wspólny z serwerem HTTP
 
-Main -> Main : Timeline.of(date, strefa osiedla)\nOperatorSettings z seedem
-Main -> Main : weatherProvider(options):\nopenmeteo → CachingWeatherProvider(OpenMeteoWeatherProvider)\nsynthetic → SyntheticWeatherProvider(seed)
-
-Main -> Adapter : simulate(estate, timeline, settings,\nweather, prices, [progress])
-Adapter -> Builder : build(estate)
-Builder --> Adapter : plant
-Adapter -> Sim : new Simulation(plant, location, settings, weather, prices, [progress])
-Adapter -> Sim : run(timeline)
-Sim -> Weather : weatherFor(timeline, location)
-alt brak pogody (brak internetu i dnia w cache, dzień za daleko w przyszłości)
-    Weather --> Sim : WeatherUnavailableException
-    Sim --> Adapter : WeatherUnavailableException
-    Adapter --> Main : WeatherUnavailableException
-    Main --> Użytkownik : komunikat + podpowiedź ~--weather synthetic, kod wyjścia 1
+alt jedna doba
+    Main -> Service : simulate(request, [progress])
+    Service -> Service : SettingsValidator.requireValid(request)\nTimeline.of(date, strefa osiedla)
+    Service -> Data : ceny doby (02-sekwencja-ceny-pse)
+    Data --> Service : ceny i ich źródło; bez notowań PSE syntetyczne z powodem
+    Service -> Events ** : nowy dziennik doby
+    Service -> Adapter : simulate(estate, timeline, settings,\nweather, prices, [progress, dziennik])
+    Adapter -> Sim : EstateBuilder.build(estate, strategia)\nnew Simulation(...).run(timeline)
+    Sim -> Data : weatherFor(timeline, location)
+    alt brak pogody (brak internetu i dnia w cache, dzień za daleko w przyszłości)
+        Data --> Main : WeatherUnavailableException (przez Sim, Adapter i Service)
+        Main --> Użytkownik : komunikat + podpowiedź ~--weather synthetic, kod wyjścia 1
+    end
+    Data --> Sim : List<Weather>
+    loop dla każdego kroku (zwykle 96)
+        Sim -> Sim : krok bilansu (02-sekwencja-krok-bilansu)
+        Sim -> Progress : onStep(stepResult)
+        Progress --> Użytkownik : pasek postępu: n/96 kroków
+        Sim -> Events : onStep(stepResult), zdarzenia magazynu i limitu
+    end
+    alt błąd silnika (niezgodny bilans, złe dane providera)
+        Sim --> Main : IllegalStateException (przez Adapter i Service)
+        Main --> Użytkownik : "Błąd symulacji: ...", ślad w logu, kod wyjścia 3
+    end
+    Sim -> Progress : onFinished(result)
+    Sim -> Events : onFinished(result)
+    Sim --> Adapter : SimulationResult
+    Adapter --> Service : SimulationResult
+    Service -> Metrics : calculate(result)
+    Metrics --> Service : DayMetrics
+    Service -> Events : events()
+    Events --> Service : zdarzenia w kolejności czasu
+    Service --> Main : SimulationResponse\n(wynik, metryki, dziennik, źródło cen)
+    Main -> Csv : write(result, events, outputFile)
+    Csv --> Main : plik CSV (wiersz na krok, z dziennikiem)
+    Main --> Użytkownik : źródło cen, metryki, dziennik doby,\nścieżka pliku, kod wyjścia 0
+else ~--compare
+    Main -> Service : compare(request)
+    note right of Service
+      Pogoda i ceny pobrane raz, dwie doby
+      (02-sekwencja-porownanie-strategii).
+    end note
+    Service --> Main : ComparisonResponse
+    Main --> Użytkownik : tabela różnic, bez pliku CSV, kod wyjścia 0
 end
-Weather --> Sim : List<Weather>
-Sim -> Prices : pricesFor(timeline)
-Prices --> Sim : List<Double>
-
-loop dla każdego kroku (zwykle 96)
-    Sim -> VPP : step(conditions, stepHours)
-    VPP --> Sim : zwalidowany StepResult
-    Sim -> Progress : onStep(stepResult)
-    Progress --> Użytkownik : pasek postępu: n/96 kroków
-end
-alt błąd silnika (niezgodny bilans, złe dane providera)
-    Sim --> Adapter : IllegalStateException
-    Adapter --> Main : IllegalStateException
-    Main --> Użytkownik : "Błąd symulacji: ...", ślad w logu, kod wyjścia 3
-end
-Sim -> Progress : onFinished(result)
-Sim --> Adapter : SimulationResult
-Adapter --> Main : SimulationResult
-
-Main -> Csv : write(result, outputFile)
-Csv --> Main : plik CSV (nagłówek + wiersz na krok)
-Main -> Metrics : calculate(result)
-Metrics --> Main : DayMetrics
-Main -> Main : ConsoleMetricsFormatter.format(metrics)
-Main --> Użytkownik : energia, samowystarczalność, koszt dnia,\nścieżka pliku, kod wyjścia 0
 @enduml

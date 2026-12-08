@@ -1,0 +1,107 @@
+# M3 · Sterowanie i animacja
+
+**Termin z planu:** 9–22 grudnia 2026 r. **Stan na 8.12.2026:** funkcje są na `main`, zostaje wspólny odbiór i tag `m3`.
+
+Po M2 operator widział wynik doby. W M3 może na nią wpływać: wybiera strategię, steruje magazynem, ustawia awarie
+i limit eksportu, porównuje strategie na prawdziwych cenach, a makieta pokazuje przepływ prądu w każdej chwili doby.
+
+## Etapy
+
+A – Michał Zieliński (silnik), B – Michał Wnęk (dane, aplikacja, panel).
+
+| Zakres | Kto | PR |
+|---|---|---|
+| Przepływ prądu na makiecie i odtwarzanie doby | B | [29](https://github.com/M-zielson/po2026/pull/29) |
+| Praca obiektów na makiecie, dzień i noc | B | [30](https://github.com/M-zielson/po2026/pull/30) |
+| Strategia cenowa, ceny z pliku CSV | A | [31](https://github.com/M-zielson/po2026/pull/31) |
+| Dziennik zdarzeń doby, eksport CSV z dziennikiem | B | [32](https://github.com/M-zielson/po2026/pull/32) |
+| Porównanie strategii z korektą o magazyn | B | [33](https://github.com/M-zielson/po2026/pull/33) |
+| Prawdziwe ceny RCE z PSE z cache | B | [34](https://github.com/M-zielson/po2026/pull/34) |
+| Walidacja ustawień operatora | B | [35](https://github.com/M-zielson/po2026/pull/35) |
+| Sterowanie w panelu: tryb magazynu, awarie, limit eksportu | B | [36](https://github.com/M-zielson/po2026/pull/36) |
+| Wykonanie ustawień w silniku: `ManualOverride`, `ExportLimit`, `OutageSchedule` | A | [37](https://github.com/M-zielson/po2026/pull/37) |
+| Awarie i limit na wykresach, uszkodzone obiekty na makiecie | B | [38](https://github.com/M-zielson/po2026/pull/38) |
+
+## Decyzje
+
+- **Awaria budynku wyłącza same panele.** Mieszkańcy nadal zużywają prąd, więc awaria pokazuje utratę produkcji,
+  a nie zniknięcie odbiorcy.
+- **„Trzymaj na wieczór” działa do 17:00** czasu osiedla. Do tej godziny magazyn może się ładować, ale się nie
+  rozładowuje. Od 17:00 decyduje wybrana strategia.
+- **Najpierw tryb magazynu, potem limit eksportu.** `ExportLimit` opakowuje `ManualOverride`, a ten wybraną strategię,
+  więc limit obowiązuje w każdym trybie. Jeśli magazyn nie przyjmie nadwyżki, silnik zmniejsza produkcję paneli
+  i wiatraka. Bilans energii zgadza się wtedy w każdym kroku.
+- **Awaria magazynu ma pierwszeństwo** przed trybem „ładuj teraz”. Energia w magazynie nie zmienia się do końca awarii.
+- **Przyłącze sieci nie może się zepsuć.** Bez sieci osiedle nie zbilansuje doby, a pracy wyspowej nie modelujemy.
+- **Porównanie strategii przejmuje z panelu awarie i limit, ale nie tryb magazynu**, bo zastąpiłby on decyzje obu strategii.
+- **Panel i makieta pokazują ustawienia z wyniku**, a nie z formularza, który mógł się zmienić po ostatnim „Symuluj”.
+
+Dokładne zasady są w README: [Sterowanie silnikiem M3](README.md#sterowanie-silnikiem-m3),
+[Walidacja zapytania](README.md#walidacja-zapytania) i [Panel operatora](README.md#panel-operatora).
+
+## Odbiór całego M3
+
+Odbiór robimy razem na aktualnym `main`. Wszystkie dni ze scenariusza mają pogodę i ceny zapisane w repo,
+więc wystarczy komputer bez internetu (po zbudowaniu projektu).
+
+```bash
+cd projekt
+mvn -B clean verify
+java -jar vpp-app/target/vpp-app.jar --serve
+```
+
+Panel: <http://localhost:7070/#/panel>. Pogoda prawdziwa, ceny RCE i strategia regułowa są ustawione domyślnie.
+Przed każdym punktem kliknij **Wyczyść** w sekcji „Sterowanie i zdarzenia”, a po zmianie ustawień **Symuluj**.
+**Wyczyść** nie zmienia strategii, więc po wierszu ze strategią cenową wróć do regułowej.
+
+### Doba 21.06.2025
+
+| Ustawienie | Produkcja [kWh] | Import [kWh] | Eksport [kWh] | Samowystarczalność | Koszt dnia [zł] |
+|---|---:|---:|---:|---:|---:|
+| domyślne | 1477,8 | 505,1 | 668,8 | 63,6% | 344,07 |
+| strategia cenowa | 1477,8 | 709,1 | 880,0 | 48,9% | 432,25 |
+| awaria: Blok 1 (panele) 10:00–14:00 | 1364,7 | 505,1 | 555,8 | 63,6% | 338,67 |
+| awaria: Magazyn energii 18:00–20:00 | 1477,8 | 505,1 | 668,8 | 63,6% | 327,94 |
+| limit eksportu 50 kW | 1110,9 | 505,1 | 302,0 | 63,6% | 323,07 |
+| limit eksportu 0 kW | 809,0 | 505,1 | 0,0 | 63,6% | 311,17 |
+| magazyn: ładuj teraz | 1477,8 | 895,5 | 880,0 | 35,5% | 554,80 |
+| magazyn: trzymaj na wieczór | 1477,8 | 600,3 | 774,5 | 56,7% | 392,71 |
+
+**Dlaczego awaria paneli i limit eksportu obniżają koszt?** 21.06 w południe cena RCE jest ujemna, więc za oddawanie
+prądu do sieci osiedle płaci. Mniejszy eksport w tych godzinach to mniejsza strata. Awaria magazynu o 18:00
+też pomaga, bo energia zostaje na godziny po 20:00, gdy prąd jest droższy. To cecha tego dnia, nie reguła:
+w dniu z dodatnimi cenami awaria kosztuje (patrz niżej).
+
+### Inne dni
+
+| Dzień i ustawienie | Kwadranse | Produkcja [kWh] | Koszt dnia [zł] |
+|---|---:|---:|---:|
+| 18.10.2025, domyślne | 96 | 1145,6 | 257,42 |
+| 18.10.2025, awaria: Wiatrak 00:00 – koniec doby | 96 | 738,4 | 430,37 |
+| 26.10.2025 (zmiana czasu), domyślne | 100 | 1056,6 | 170,16 |
+| 26.10.2025, awaria: Wiatrak 02:00–03:00 | 100 | 1031,5 | 171,22 |
+
+Godzina 02:00–03:00 występuje 26.10.2025 dwa razy, więc ta awaria trwa 8 kwadransów, a nie 4.
+
+### Lista kontrolna
+
+- [ ] `mvn -B clean verify` i CI na `main` są zielone.
+- [ ] Wyniki w panelu zgadzają się z obiema tabelami.
+- [ ] Przy awarii Bloku 1 na wykresie mocy jest czerwony pas 10:00–14:00, a przy limicie 50 kW przerywana linia.
+- [ ] Przy limicie 50 kW dziennik doby ma wpis „Eksport obcięty do limitu” o 11:15.
+- [ ] Na makiecie o 12:00 panele zepsutego Bloku 1 świecą na czerwono, a inspektor pokazuje „awaria paneli 10:00–14:00”.
+      O 14:00 panele znów są niebieskie.
+- [ ] Odtwarzanie doby na makiecie działa płynnie: prąd płynie, wirnik się kręci, po zmroku zapalają się okna.
+- [ ] Dwie awarie wiatraka, 10:00–14:00 i 12:00–16:00, kończą się komunikatem o nachodzeniu. Poprzedni wynik zostaje na ekranie.
+- [ ] Porównanie strategii dla 21.06.2025 bez dodatkowych ustawień: regułowa tańsza o 88,17 zł.
+- [ ] **Pobierz CSV** zapisuje dobę z ekranu razem z dziennikiem.
+- [ ] `java -jar vpp-app/target/vpp-app.jar --date 2025-06-21` podaje w konsoli koszt 344,07 zł, taki jak w panelu.
+
+Gdy wszystko się zgadza, zaznaczamy listę, zmieniamy stan M3 w README na gotowe i dajemy tag `m3`.
+
+## Poza M3
+
+- Wpisy o początku i końcu awarii w dzienniku doby (teraz awarie są w opisie ustawień i na wykresach).
+- Progi strategii cenowej liczone z cen danej doby zamiast stałych kwot
+  (wniosek z [porównania strategii](README.md#m32--porównanie-strategii)).
+- Tryb „dziś na żywo”.

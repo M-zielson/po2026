@@ -30,6 +30,25 @@ public class Samochod
         silnik.wlacz();
     }
 
+    /** Dodanie gazu w tym symulatorze zwiększa obroty silnika. */
+    public void dodajGazu() {
+        if (sprzeglo.getStanSprzegla()) {
+            throw new IllegalStateException("Nie można dodać gazu przy wciśniętym sprzęgle.");
+        }
+        silnik.zwiekszObroty();
+    }
+
+    /** Wykonuje krok jazdy przy uruchomionym silniku i włączonym biegu. */
+    public void jedz(double czas, double predkosc, Pozycja cel) {
+        if (!silnik.czyUruchomiony()) {
+            throw new IllegalStateException("Nie można jechać z wyłączonym silnikiem. Włącz silnik.");
+        }
+        if (skrzynia.getAktualnyBieg() == 0) {
+            throw new IllegalStateException("Nie można jechać na luzie. Włącz bieg.");
+        }
+        pozycja.przeniesc(czas, predkosc, cel);
+    }
+
     public void wylacz() throws Exception {
         silnik.wylacz();
         boolean byloWcisniete = sprzeglo.getStanSprzegla();
@@ -65,6 +84,16 @@ public class Samochod
     public Pozycja getPozycja()
     {
         return pozycja;
+    }
+
+    /** Suma cen trzech zamontowanych części. */
+    public double getCena() {
+        return silnik.getCena() + skrzynia.getCena() + sprzeglo.getCena();
+    }
+
+    /** Suma wag trzech zamontowanych części, w kilogramach. */
+    public double getWaga() {
+        return silnik.getWaga() + skrzynia.getWaga() + sprzeglo.getWaga();
     }
 
     @Override

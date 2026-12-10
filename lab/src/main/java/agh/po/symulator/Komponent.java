@@ -4,6 +4,8 @@ public class Komponent
 {
     private String producent;
     private String model;
+    private double cena;
+    private double waga;
 
     public Komponent(String producent, String model)
     {
@@ -19,6 +21,26 @@ public class Komponent
     public String getModel()
     {
         return this.model;
+    }
+
+    public double getCena() { return cena; }
+
+    public void setCena(double cena) {
+        sprawdzWartosc(cena);
+        this.cena = cena;
+    }
+
+    public double getWaga() { return waga; }
+
+    public void setWaga(double waga) {
+        sprawdzWartosc(waga);
+        this.waga = waga;
+    }
+
+    private void sprawdzWartosc(double wartosc) {
+        if (!Double.isFinite(wartosc) || wartosc < 0) {
+            throw new IllegalArgumentException("Cena i waga muszą być skończone i nieujemne.");
+        }
     }
 
 

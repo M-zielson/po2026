@@ -14,6 +14,7 @@
             <padding><Insets top="10" right="10" bottom="10" left="10"/></padding>
             <Label text="Aktywny samochód:"/>
             <ComboBox fx:id="autoComboBox" prefWidth="300"/>
+            <Button text="Dodaj nowy…" onAction="#otworzOknoDodawania"/>
             <Button fx:id="dodajAutoButton" text="Dodaj auto z formularza" onAction="#dodajAuto"/>
             <Button fx:id="usunAutoButton" text="Usuń auto" onAction="#usunAuto"/>
         </HBox>
@@ -54,8 +55,7 @@
                         <content>
                             <VBox spacing="8">
                                 <GridPane hgap="10" vgap="7">
-                                    <Label text="Prędkość (jedn./s):" GridPane.rowIndex="0"/><TextField fx:id="predkoscTextField" promptText="np. 5" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
-                                    <Label text="Czas jazdy (s):" GridPane.rowIndex="1"/><TextField fx:id="czasJazdyTextField" promptText="np. 2" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                                    <Label text="Prędkość napędu (jedn./s):" GridPane.rowIndex="0"/><Label fx:id="predkoscLabel" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
                                     <Label text="Pozycja startowa X:" GridPane.rowIndex="2"/><TextField fx:id="startXTextField" promptText="0" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
                                     <Label text="Pozycja startowa Y:" GridPane.rowIndex="3"/><TextField fx:id="startYTextField" promptText="0" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
                                     <Label text="Cel X:" GridPane.rowIndex="4"/><TextField fx:id="celXTextField" promptText="np. 30" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
@@ -119,8 +119,8 @@
             <Label text="Mapa" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
             <Label fx:id="zdjecieLabel" text="Brak zdjęcia — widoczny jest symbol samochodu." wrapText="true"/>
             <!-- StackPane rozciąga mapę, a prosty symbol zastępuje na razie obrazek. -->
-            <StackPane fx:id="mapaPane" VBox.vgrow="ALWAYS" style="-fx-background-color: lightgreen;">
-                <VBox fx:id="ikonaAuta" alignment="CENTER" spacing="4" StackPane.alignment="CENTER">
+            <Pane fx:id="mapaPane" VBox.vgrow="ALWAYS" style="-fx-background-color: lightgreen;">
+                <VBox fx:id="ikonaAuta" alignment="CENTER" spacing="4" mouseTransparent="true">
                     <StackPane fx:id="symbolSamochodu">
                         <Rectangle width="64" height="32" arcWidth="12" arcHeight="12" fill="steelblue"/>
                         <Text text="AUTO" fill="white"/>
@@ -128,7 +128,7 @@
                     <ImageView fx:id="zdjecieSamochodu" fitWidth="110" fitHeight="80" preserveRatio="true" visible="false" managed="false"/>
                     <Label text="Samochód"/>
                 </VBox>
-            </StackPane>
+            </Pane>
         </VBox>
     </center>
 </BorderPane>

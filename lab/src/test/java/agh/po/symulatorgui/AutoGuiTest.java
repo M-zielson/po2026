@@ -16,13 +16,14 @@ public class AutoGuiTest {
         assertNotSame(pierwsze.samochod().getSkrzynia(), drugie.samochod().getSkrzynia());
         assertNotSame(pierwsze.samochod().getSprzeglo(), drugie.samochod().getSprzeglo());
         assertNotSame(pierwsze.samochod().getPozycja(), drugie.samochod().getPozycja());
-        assertNotEquals(pierwsze.predkosc(), drugie.predkosc(), 0);
+        assertNotEquals(pierwsze.samochod().getSilnik().getMaxObroty(), drugie.samochod().getSilnik().getMaxObroty());
         assertNotEquals(pierwsze.samochod().getCena(), drugie.samochod().getCena(), 0);
         assertNotEquals(pierwsze.samochod().getWaga(), drugie.samochod().getWaga(), 0);
         pierwsze.samochod().wlacz();
         pierwsze.samochod().getSprzeglo().wcisnij();
         pierwsze.samochod().getSkrzynia().zwiekszBieg();
-        pierwsze.samochod().getPozycja().przeniesc(1, pierwsze.predkosc(), pierwsze.cel());
+        pierwsze.samochod().zwolnijSprzeglo();
+        pierwsze.samochod().jedz(1, 10, pierwsze.cel());
         assertFalse(drugie.samochod().getSilnik().czyUruchomiony());
         assertFalse(drugie.samochod().getSprzeglo().getStanSprzegla());
         assertEquals(0, drugie.samochod().getSkrzynia().getAktualnyBieg());
@@ -31,11 +32,12 @@ public class AutoGuiTest {
     }
 
     @Test
-    public void wymagaOpisuINieujemnychParametrowJazdy() {
-        assertThrows(IllegalArgumentException.class, () -> new AutoGui("", "A4", "KR 1", 1, 1, new Pozycja(), new Samochod()));
-        for (double wartosc : new double[]{-1, Double.NaN, Double.POSITIVE_INFINITY}) {
-            assertThrows(IllegalArgumentException.class, () -> new AutoGui("Audi", "A4", "KR 1", wartosc, 1, new Pozycja(), new Samochod()));
-            assertThrows(IllegalArgumentException.class, () -> new AutoGui("Audi", "A4", "KR 1", 1, wartosc, new Pozycja(), new Samochod()));
+    public void wymagaOpisuAuta() {
+        Samochod auto = new Samochod();
+        try {
+            assertThrows(IllegalArgumentException.class, () -> new AutoGui("", "A4", "KR 1", new Pozycja(), auto));
+        } finally {
+            auto.interrupt();
         }
     }
 }

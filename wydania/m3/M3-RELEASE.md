@@ -1,0 +1,1 @@
+M3: strategia cenowa i ceny RCE z PSE z cache; sterowanie magazynem, awarie i limit eksportu; porównanie strategii, dziennik zdarzeń i eksport CSV; animowana makieta 3D ze wspólną osią czasu; panel operatora z automatycznym przeliczaniem doby

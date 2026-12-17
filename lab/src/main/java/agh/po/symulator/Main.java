@@ -34,17 +34,17 @@ public class Main {
         System.out.println("Redukcja na pierwszy bieg:");
         System.out.println(samochod);
 
-        double czasJazdy = 2.0; // sekundy
-        double predkosc = 5.0; // jednostki pozycji na sekundę
         Pozycja cel = new Pozycja(30.0, 40.0);
-        pozycja.przeniesc(czasJazdy, predkosc, cel);
-        System.out.println("Po " + czasJazdy + " s jazdy z prędkością " + predkosc
-                + " w kierunku " + cel.getPozycja() + ":");
-        System.out.println(samochod);
+        samochod.jedzDo(cel);
+        for (int krok = 0; krok < 10; krok++) {
+            Thread.sleep(200);
+            System.out.println("Pozycja: " + samochod.getAktualnaPozycja().getPozycja());
+        }
 
         samochod.wylacz();
         System.out.println("Po wyłączeniu:");
         System.out.println(samochod);
+        samochod.interrupt();
 
     }
 }

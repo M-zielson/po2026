@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="agh.po.symulatorgui.DodajSamochodController" spacing="12" prefWidth="390">
+    <padding><Insets top="16" right="16" bottom="16" left="16"/></padding>
+    <GridPane hgap="12" vgap="8">
+        <TextField fx:id="markaTextField" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+        <Label text="Marka" labelFor="$markaTextField" GridPane.rowIndex="0"/>
+        <TextField fx:id="modelTextField" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+        <Label text="Model" labelFor="$modelTextField" GridPane.rowIndex="1"/>
+        <TextField fx:id="rejestracjaTextField" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+        <Label text="Rejestracja" labelFor="$rejestracjaTextField" GridPane.rowIndex="2"/>
+        <ComboBox fx:id="silnikComboBox" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+        <Label text="Silnik" labelFor="$silnikComboBox" GridPane.rowIndex="3"/>
+        <TextField fx:id="liczbaBiegowTextField" text="5" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+        <Label text="Liczba biegów" labelFor="$liczbaBiegowTextField" GridPane.rowIndex="4"/>
+    </GridPane>
+    <Label fx:id="bladLabel" wrapText="true" minHeight="38" style="-fx-text-fill: #a00000;"/>
+    <HBox spacing="8" alignment="CENTER_RIGHT">
+        <Button fx:id="cancelButton" text="Anuluj" cancelButton="true" onAction="#zamknij"/>
+        <Button fx:id="confirmButton" text="Dodaj" defaultButton="true" onAction="#zatwierdz"/>
+    </HBox>
+</VBox>

@@ -3,6 +3,7 @@ package agh.po.symulator;
 import java.util.Objects;
 
 public class Pozycja {
+    private static final double TOLERANCJA = 1e-6;
     private double x;
     private double y;
 
@@ -74,5 +75,7 @@ public class Pozycja {
         return y;
     }
 
-
+    public boolean rowna(Pozycja inna) {
+        return Math.hypot(x - inna.x, y - inna.y) <= TOLERANCJA;
+    }
 }
